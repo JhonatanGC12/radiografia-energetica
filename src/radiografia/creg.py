@@ -21,7 +21,18 @@ from . import config
 CICLO_MIN, CICLO_MAX = 25, 35  # días de un ciclo de lectura "completo"
 
 
-def meta_individual(facturas: pd.DataFrame, inicio: pd.Timestamp) -> pd.DataFrame:
+def inicio_programa(consumos: pd.DataFrame, minimo_dias: int = 7) -> tuple[pd.Timestamp, bool]:
+    """Inicio real del programa si el AMI lo cubre; si no (datos de otro período),
+    se simula "si el programa aplicara hoy" con los últimos 30 días medidos."""
+    real = pd.Timestamp(config.CREG_INICIO)
+    ultimo = consumos["date"].max().normalize()
+    if (ultimo - real).days >= minimo_dias:
+        return real, False
+    return ultimo - pd.Timedelta(days=30), True
+
+
+def meta_individual(facturas: pd.DataFrame, inicio: pd.Timestamp,
+                    subsistencia_kwh: pd.Series | None = None) -> pd.DataFrame:
     f = facturas[facturas["state"] != "Cancelada"].sort_values(["id_service", "date"]).copy()
     f["dias_ciclo"] = f.groupby("id_service")["date"].diff().dt.days
     ventana = f[(f["date"] < inicio) & (f["date"] >= inicio - pd.DateOffset(months=12))]
@@ -33,7 +44,10 @@ def meta_individual(facturas: pd.DataFrame, inicio: pd.Timestamp) -> pd.DataFram
         "dias_historia": g["dias_ciclo"].sum(),
         "mediana_kwh_dia": g["kwh_dia"].median(),
     }).reindex(sorted(f["id_service"].unique()))
-    piso = config.SUBSISTENCIA_KWH_MES / 30
+    if subsistencia_kwh is None:
+        piso = pd.Series(config.SUBSISTENCIA_KWH_MES / 30, index=out.index)
+    else:
+        piso = (subsistencia_kwh.reindex(out.index).fillna(config.SUBSISTENCIA_KWH_MES) / 30)
     out["historia_suficiente"] = out["dias_historia"].fillna(0) >= config.CREG_MIN_DIAS_HISTORIA
     out["meta_kwh_dia"] = np.maximum(out["mediana_kwh_dia"].fillna(piso), piso)
     out["meta_por_piso"] = out["mediana_kwh_dia"].fillna(0) < piso
@@ -41,7 +55,8 @@ def meta_individual(facturas: pd.DataFrame, inicio: pd.Timestamp) -> pd.DataFram
 
 
 def simular(consumos: pd.DataFrame, metas: pd.DataFrame, tarifas: pd.Series,
-            inicio: pd.Timestamp, estres_consumo: float = 0.0) -> pd.DataFrame:
+            inicio: pd.Timestamp, estres_consumo: float = 0.0,
+            factor: pd.Series | None = None) -> pd.DataFrame:
     """Compara el consumo AMI desde el inicio del programa contra la meta.
 
     `estres_consumo` permite proyectar El Niño (p. ej. 0,05 = +5 % por calor).
@@ -59,7 +74,9 @@ def simular(consumos: pd.DataFrame, metas: pd.DataFrame, tarifas: pd.Series,
     meta_mes = s["meta_kwh_dia"] * 30
     cons_mes = s["kwh_dia_programa"] * 30
     s["kwh_gravados_mes"] = (cons_mes - config.CREG_BANDA_ALTA * meta_mes).clip(lower=0)
-    s["recargo_cop_mes"] = s["kwh_gravados_mes"] * tarifas.reindex(s.index) * config.CREG_FACTOR_ADICIONAL_E123
+    f = (factor.reindex(s.index).fillna(config.CREG_FACTOR_ADICIONAL_E123) if factor is not None
+         else config.CREG_FACTOR_ADICIONAL_E123)
+    s["recargo_cop_mes"] = s["kwh_gravados_mes"] * tarifas.reindex(s.index) * f
     s["kwh_ahorro_reconocido_mes"] = np.minimum(
         (config.CREG_BANDA_BAJA * meta_mes - cons_mes).clip(lower=0),
         config.CREG_TOPE_AHORRO * meta_mes,

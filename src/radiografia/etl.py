@@ -183,6 +183,18 @@ def unir_mora(facturas: pd.DataFrame, dias_mora: Path, fecha_pago: Path) -> pd.D
     return out
 
 
+def inferir_fecha_corte(dias_mora: Path, facturas: pd.DataFrame) -> pd.Timestamp:
+    """Fecha de extracción de cartera: vencimiento + días de mora (es la misma en todas
+    las filas). Si no hay mora abierta, se usa la última emisión de factura."""
+    dm = pd.read_csv(dias_mora)
+    if len(dm):
+        fechas = pd.to_datetime(dm["due_date"], errors="coerce") + pd.to_timedelta(dm["days"], unit="D")
+        if fechas.notna().any():
+            return pd.Timestamp(fechas.mode().iloc[0])
+    ultima = facturas["date"].max()
+    return pd.Timestamp(ultima) if pd.notna(ultima) else pd.Timestamp(config.FECHA_CORTE)
+
+
 def cargar_cuentas(ruta: Path) -> pd.DataFrame:
     df = pd.read_csv(ruta)
     _exigir_columnas(df, ["id_account", "account_category", "id_service"], "cuentas.csv")
@@ -265,6 +277,7 @@ def cargar_todo(data_dir: Path) -> dict[str, pd.DataFrame]:
     facturas = cargar_facturas(data_dir / "facturas.csv")
     facturas = unir_mora(facturas, data_dir / "dias_mora.csv", data_dir / "fecha_pago.csv")
     cuentas = cargar_cuentas(data_dir / "cuentas.csv")
+    corte = inferir_fecha_corte(data_dir / "dias_mora.csv", facturas)
     hogares = sorted(set(consumos["id_service"]) & set(facturas["id_service"]))
     if not hogares:
         raise DatosInvalidos("No hay hogares comunes entre consumos y facturas")
@@ -273,5 +286,5 @@ def cargar_todo(data_dir: Path) -> dict[str, pd.DataFrame]:
         "facturas": facturas,
         "cuentas": cuentas,
         "auditoria": auditar(consumos, facturas),
-        "fecha_corte": pd.Timestamp(config.FECHA_CORTE),
+        "fecha_corte": corte,
     }

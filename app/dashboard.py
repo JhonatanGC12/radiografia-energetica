@@ -110,6 +110,12 @@ except (FileNotFoundError, ValueError, KeyError) as err:
 
 T, M, PLAN = R["tabla_ice"], R["maestra"], R["plan_nino"]
 AM = R["aporte_muestra"].iloc[0]
+META = R["metadatos"]
+if META.get("creg_simulado"):
+    st.warning(f"Los datos no cubren el programa CREG 101 120 (desde {config.CREG_INICIO}): el gemelo "
+               f"simula «si el programa aplicara hoy» con los últimos 30 días (desde {META['inicio_programa_creg']}).")
+st.caption(f"Corte de cartera inferido: {META.get('fecha_corte', '-')} · "
+           f"Estratos inferidos: {META.get('estratos_inferidos', {})}")
 
 tab1, tab2, tab3, tab4 = st.tabs(["📊 Resumen ICE", "🏠 Radiografía por hogar", "🌵 Simulador El Niño",
                                   "🔬 Método y validación"])

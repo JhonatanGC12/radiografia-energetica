@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import config, creg, etl, fichas, ice, mora, nilm, nino, perfiles, portafolio
+from . import config, creg, etl, fichas, ice, mora, nilm, nino, perfiles, portafolio, tarifa
 
 log = logging.getLogger("radiografia")
 
@@ -48,7 +48,8 @@ def alertas_calidad(t: pd.DataFrame) -> pd.Series:
     for h in t.index:
         m = []
         if t.at[h, "ratio_meta"] < 0.30:
-            m.append("Consumo casi nulo desde sept. 2026: posible vivienda desocupada o falla de medición")
+            m.append("Consumo casi nulo en el periodo del programa CREG: "
+                     "posible vivienda desocupada o falla de medición")
         desv = t.at[h, "ciclos_desviados_pct"] if "ciclos_desviados_pct" in t else np.nan
         if pd.notna(desv) and desv >= 0.25:
             m.append(f"{100 * desv:.0f} % de los ciclos con diferencia >20 % entre medidor y factura: "
@@ -68,17 +69,23 @@ def ejecutar(data_dir: Path, out_dir: Path, tamano_lote: int = 5000,
     senales = senales_por_hogar(consumos, tamano_lote)
     segmento, siluetas = perfiles.segmentar(consumos, senales, seed=cfg.seed)
 
-    panel = mora.construir_panel(facturas, corte)
+    tarifas = tarifa.completar(tarifa.inferir(facturas), senales.index)
+    panel = mora.construir_panel(facturas, corte, tarifas["subsistencia_kwh"])
     validacion_mora = mora.evaluar(panel, seed=cfg.seed)
     scores, coef = mora.entrenar_y_puntuar(panel, seed=cfg.seed)
 
-    inicio = pd.Timestamp(config.CREG_INICIO)
-    metas = creg.meta_individual(facturas, inicio)
-    sim = creg.simular(consumos, metas, scores["tarifa_kwh"], inicio)
-    sim_nino = creg.simular(consumos, metas, scores["tarifa_kwh"], inicio, nino.ESTRES_CONSUMO_NINO)
+    inicio, creg_simulado = creg.inicio_programa(consumos)
+    if creg_simulado:
+        log.warning("Los datos no cubren el programa CREG (desde %s): se simula con los últimos 30 días.",
+                    config.CREG_INICIO)
+    piso = tarifas["subsistencia_kwh"].where(tarifas["estrato_inferido"] <= 3, 0.0)   # piso solo E1-3
+    metas = creg.meta_individual(facturas, inicio, piso)
+    sim = creg.simular(consumos, metas, scores["tarifa_kwh"], inicio, factor=tarifas["factor_creg"])
+    sim_nino = creg.simular(consumos, metas, scores["tarifa_kwh"], inicio, nino.ESTRES_CONSUMO_NINO,
+                            factor=tarifas["factor_creg"])
 
     reactiva_pct = (scores["reactiva_mes_cop"] / scores["factura_media_cop"]).rename("reactiva_pct_factura")
-    t = (senales.join(segmento).join(scores).join(reactiva_pct)
+    t = (senales.join(segmento).join(scores).join(reactiva_pct).join(tarifas)
          .join(sim[["meta_kwh_dia", "kwh_dia_programa", "ratio_meta", "estado_creg",
                     "recargo_cop_mes", "kwh_gravados_mes"]]))
     t = t.join(datos["auditoria"][["ratio_ami_factura", "ciclos_desviados_pct"]])
@@ -121,6 +128,10 @@ def ejecutar(data_dir: Path, out_dir: Path, tamano_lote: int = 5000,
         "spearman_medio_sensibilidad_ice": validacion_ice["spearman_medio_sensibilidad"],
         "pesos_ice": pesos,
         "semilla": cfg.seed,
+        "fecha_corte": str(corte.date()),
+        "inicio_programa_creg": str(inicio.date()),
+        "creg_simulado": bool(creg_simulado),
+        "estratos_inferidos": {int(k): int(v) for k, v in tarifas["estrato_inferido"].value_counts().items()},
     }
     _exportar(resultados, meta, out_dir)
     fichas.generar(resultados, out_dir)
@@ -139,6 +150,7 @@ def _tabla_entregable(t: pd.DataFrame, top: pd.DataFrame, plan: pd.DataFrame) ->
         "S_pago": "S_pago",
         "kwh_mes": "consumo_kwh_mes",
         "base_pct": "carga_permanente_pct",
+        "estrato_inferido": "estrato_inferido",
         "p_mora": "prob_mora",
         "estado_creg": "estado_creg_101120",
         "ratio_meta": "consumo_vs_meta_creg",

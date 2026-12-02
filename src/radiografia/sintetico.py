@@ -65,8 +65,13 @@ def generar(directorio: Path, n_hogares: int = 12, dias: int = 400, seed: int = 
     corte = pd.Timestamp("2026-09-14")
     n_bill = 0
     meses = pd.date_range(pd.Timestamp(inicio) + pd.DateOffset(months=1), horas[-1], freq="MS")
+    # estrato por hogar: rota entre 1..5 para probar la inferencia tarifaria
+    estratos = {h: (k % 5) + 1 for k, h in enumerate(ids)}
+    pct_sub = {1: 0.60, 2: 0.50, 3: 0.15, 4: 0.0, 5: 0.0}
+    subsistencia = {h: (173.0 if k % 2 else 130.0) for k, h in enumerate(ids)}
     for k, h in enumerate(ids):
         moroso = rng.random() < 0.35
+        est = estratos[h]
         for m in meses:
             n_bill += 1
             emision = m + pd.Timedelta(days=int(rng.integers(7, 13)))
@@ -76,8 +81,11 @@ def generar(directorio: Path, n_hogares: int = 12, dias: int = 400, seed: int = 
             conceptos = [
                 {"concept": "Energía activa", "quantity": kwh, "unit_value": tarifa,
                  "total": kwh * tarifa, "asic_code": "FRT00000"},
-                {"concept": "Subsidios", "quantity": 1, "unit_value": -0.15 * min(kwh, 130) * tarifa,
-                 "total": -0.15 * min(kwh, 130) * tarifa, "asic_code": "FRT00000"},
+                {"concept": "Subsidios", "quantity": 1,
+                 "unit_value": -pct_sub[est] * min(kwh, subsistencia[h]) * tarifa,
+                 "total": -pct_sub[est] * min(kwh, subsistencia[h]) * tarifa, "asic_code": "FRT00000"},
+                {"concept": "Contribución", "quantity": 1, "unit_value": 0.2 * kwh * tarifa if est == 5 else 0,
+                 "total": 0.2 * kwh * tarifa if est == 5 else 0, "asic_code": "FRT00000"},
                 {"concept": "Alumbrado público", "quantity": 1, "unit_value": 4300, "total": 4300,
                  "asic_code": "FRT00000"},
                 {"concept": "Energía reactiva en exceso", "quantity": 10.0, "unit_value": 300.0,
