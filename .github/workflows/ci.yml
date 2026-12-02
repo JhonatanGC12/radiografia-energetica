@@ -54,7 +54,7 @@ jobs:
             echo "::error::Se intentó versionar datos. Están prohibidos por los términos del reto."
             exit 1
           fi
-      - name: Escaneo de secretos (gitleaks)
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Escaneo de secretos en todo el historial (gitleaks)
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.18.4 \
+            detect --source /repo --redact --verbose --exit-code 1
