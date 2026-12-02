@@ -43,10 +43,18 @@ def senales_por_hogar(consumos: pd.DataFrame, tamano_lote: int = 5000) -> pd.Dat
 
 
 def alertas_calidad(t: pd.DataFrame) -> pd.Series:
-    al = pd.Series("", index=t.index)
-    casi_nulo = t["ratio_meta"] < 0.30
-    al[casi_nulo] = "Consumo casi nulo desde sept. 2026: posible vivienda desocupada o falla de medición"
-    return al
+    """Alertas operativas: vivienda desocupada, falla de medida o posible pérdida no técnica."""
+    mensajes = []
+    for h in t.index:
+        m = []
+        if t.at[h, "ratio_meta"] < 0.30:
+            m.append("Consumo casi nulo desde sept. 2026: posible vivienda desocupada o falla de medición")
+        desv = t.at[h, "ciclos_desviados_pct"] if "ciclos_desviados_pct" in t else np.nan
+        if pd.notna(desv) and desv >= 0.25:
+            m.append(f"{100 * desv:.0f} % de los ciclos con diferencia >20 % entre medidor y factura: "
+                     "revisar lectura/facturación (posible pérdida no técnica)")
+        mensajes.append(" | ".join(m))
+    return pd.Series(mensajes, index=t.index)
 
 
 def ejecutar(data_dir: Path, out_dir: Path, tamano_lote: int = 5000,
@@ -73,10 +81,11 @@ def ejecutar(data_dir: Path, out_dir: Path, tamano_lote: int = 5000,
     t = (senales.join(segmento).join(scores).join(reactiva_pct)
          .join(sim[["meta_kwh_dia", "kwh_dia_programa", "ratio_meta", "estado_creg",
                     "recargo_cop_mes", "kwh_gravados_mes"]]))
+    t = t.join(datos["auditoria"][["ratio_ami_factura", "ciclos_desviados_pct"]])
     t["alerta_calidad_datos"] = alertas_calidad(t)
 
     # Un consumo casi nulo no es eficiencia: se neutraliza (ratio 1) para el ICE.
-    t_ice = t.assign(ratio_meta=t["ratio_meta"].where(t["alerta_calidad_datos"] == "", 1.0))
+    t_ice = t.assign(ratio_meta=t["ratio_meta"].where(t["ratio_meta"] >= 0.30, 1.0))
     sub = ice.subindices(t_ice)
     pesos = cfg.pesos.como_dict()
     t = t.join(sub)

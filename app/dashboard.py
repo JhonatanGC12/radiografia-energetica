@@ -1,11 +1,14 @@
-"""Dashboard local - Radiografía Energética del Hogar.
+"""Aplicación local - Radiografía Energética del Hogar.
 
-Ejecutar (solo en localhost, sin telemetría):
-    streamlit run app/dashboard.py --server.address 127.0.0.1 --browser.gatherUsageStats false
+Doble clic en Iniciar_Windows.bat (o ./iniciar.sh). Equivale a:
+    streamlit run app/dashboard.py
+(.streamlit/config.toml fija 127.0.0.1 y desactiva la telemetría).
+Desde la app se cargan los CSV, se ejecuta el análisis y se descargan las fichas.
 """
 
 from __future__ import annotations
 
+import html
 import os
 import sys
 from pathlib import Path
@@ -17,7 +20,7 @@ import streamlit as st
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src"))
 
-from radiografia import config, tablero  # noqa: E402
+from radiografia import config, marca, tablero  # noqa: E402
 
 AZUL, GRIS = "#257de0", "#9a9a9a"
 COLOR_ESTADO = {"Ahorro reconocido": "#0aac23", "Neutral": "#fbb315", "Recargo": "#dc3c3d"}
@@ -26,9 +29,25 @@ ICONO_ESTADO = {"Ahorro reconocido": "✔", "Neutral": "●", "Recargo": "▲",
 
 st.set_page_config(page_title="Radiografía Energética del Hogar", page_icon="⚡", layout="wide")
 
+MARCA = marca.cargar()
+DATA_DIR = Path(os.environ.get("RADIOGRAFIA_DATA", str(RAIZ / "data" / "raw")))
+OUT_DIR = Path(os.environ.get("RADIOGRAFIA_OUT", str(RAIZ / "outputs")))
+
+# Colores de marca (validados como #RRGGBB en marca.py, no se inyecta texto libre)
+st.markdown(f"""<style>
+.banner {{background: linear-gradient(90deg, {MARCA.primario}, {MARCA.secundario}); color: #fff;
+  padding: 18px 26px; border-radius: 14px; margin-bottom: 14px;}}
+.banner h1 {{color: #fff; margin: 0; font-size: 1.9rem;}}
+.banner p {{margin: 4px 0 0; opacity: .92;}}
+div.stButton > button[kind="primary"] {{background: {MARCA.primario}; border-color: {MARCA.primario};}}
+</style>""", unsafe_allow_html=True)
+if MARCA.logo and MARCA.logo.is_file():
+    st.logo(str(MARCA.logo))
+
 
 @st.cache_data(show_spinner=False)
-def cargar(out_dir: str) -> dict:
+def cargar(out_dir: str, version: float) -> dict:  # version invalida la caché al recalcular
+    del version
     return tablero.cargar_salidas(Path(out_dir))
 
 
@@ -36,18 +55,61 @@ def miles(x: float, nd: int = 0) -> str:
     return f"{x:,.{nd}f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+def version_salidas() -> float:
+    m = OUT_DIR / "metadatos.json"
+    return m.stat().st_mtime if m.is_file() else 0.0
+
+
+# ------------------------------------------------ Panel lateral: datos y cálculo
+with st.sidebar:
+    st.markdown(f"### {html.escape(MARCA.nombre)}")
+    st.caption("Todo se procesa en este equipo. Nada se envía a internet.")
+    st.markdown("#### 1. Datos del reto")
+    estado = tablero.estado_datos(DATA_DIR)
+    for nombre, ok in estado.items():
+        st.write(("✅ " if ok else "⬜ ") + nombre)
+    subidos = st.file_uploader("Cargar o reemplazar los CSV", type=["csv"], accept_multiple_files=True)
+    if subidos and st.button("Guardar archivos"):
+        try:
+            g = tablero.guardar_archivos([(f.name, f.getvalue()) for f in subidos], DATA_DIR)
+            st.success(f"Guardados: {', '.join(g)}")
+            st.rerun()
+        except ValueError as err:
+            st.error(str(err))
+    st.markdown("#### 2. Análisis")
+    listo_datos = all(estado.values())
+    if st.button("▶ Ejecutar análisis", type="primary", disabled=not listo_datos,
+                 help="ETL, NILM físico, mora, CREG 101 120, ICE, portafolio, El Niño y fichas"):
+        with st.spinner("Calculando ICE, portafolio y plan El Niño..."):
+            try:
+                meta = tablero.ejecutar_analisis(DATA_DIR, OUT_DIR)
+                st.cache_data.clear()
+                st.success(f"Listo en {meta['segundos']} s · {meta['hogares']} hogares")
+            except Exception as err:  # noqa: BLE001 - se muestra al usuario sin detener la app
+                st.error(f"No se pudo completar el análisis: {err}")
+    if not listo_datos:
+        st.info("Cargue los 5 archivos para habilitar el análisis.")
+    if tablero.salidas_listas(OUT_DIR):
+        st.markdown("#### 3. Descargas")
+        st.download_button("Fichas de los hogares (ZIP)", tablero.zip_fichas(OUT_DIR),
+                           "fichas_hogares.zip", "application/zip")
+
+st.markdown(f"""<div class="banner"><h1>⚡ {html.escape(MARCA.producto)}</h1>
+<p>{html.escape(MARCA.nombre)} · {html.escape(MARCA.eslogan)} · ICE + NILM físico + gemelo CREG 101 120</p>
+</div>""", unsafe_allow_html=True)
+
+if not tablero.salidas_listas(OUT_DIR):
+    st.info("👈 Para empezar: cargue los 5 CSV del reto en el panel izquierdo y pulse **Ejecutar análisis**.")
+    st.stop()
+
 try:
-    R = cargar(os.environ.get("RADIOGRAFIA_OUT", str(RAIZ / "outputs")))
-except FileNotFoundError as err:
-    st.error(str(err))
+    R = cargar(str(OUT_DIR), version_salidas())
+except (FileNotFoundError, ValueError, KeyError) as err:
+    st.error(f"Las salidas están incompletas o son de otra versión. Pulse **Ejecutar análisis**. ({err})")
     st.stop()
 
 T, M, PLAN = R["tabla_ice"], R["maestra"], R["plan_nino"]
 AM = R["aporte_muestra"].iloc[0]
-
-st.title("⚡ Radiografía Energética del Hogar")
-st.caption("Hackatón Innóvate Grupo EPM 2026 · ICE + NILM físico + gemelo CREG 101 120 · "
-           "Datos procesados localmente; el tablero solo lee resultados agregados.")
 
 tab1, tab2, tab3, tab4 = st.tabs(["📊 Resumen ICE", "🏠 Radiografía por hogar", "🌵 Simulador El Niño",
                                   "🔬 Método y validación"])
