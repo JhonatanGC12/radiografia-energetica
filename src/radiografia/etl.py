@@ -189,6 +189,45 @@ def cargar_cuentas(ruta: Path) -> pd.DataFrame:
     return df
 
 
+# --------------------------------------------------------------- Conciliación
+REZAGO_LECTURA_DIAS = 8   # calibrado: maximiza la concordancia AMI vs. factura en los datos del reto
+
+
+def conciliar_ami_factura(consumos: pd.DataFrame, facturas: pd.DataFrame,
+                          rezago: int = REZAGO_LECTURA_DIAS) -> pd.DataFrame:
+    """Compara la energía medida por el AMI en cada ciclo con la facturada.
+
+    Ciclo = (emisión anterior - rezago, emisión actual - rezago]. Solo se usan
+    ciclos con >= 95 % de días medidos. Una relación lejos de 1 sugiere
+    consumo estimado, falla de medida o posible pérdida no técnica.
+    """
+    f = facturas[facturas["state"] != "Cancelada"].sort_values(["id_service", "date"])
+    diario = consumos.groupby(["id_service", "dia"])["cons"].sum().reset_index()
+    filas = []
+    for h, g in f.groupby("id_service"):
+        d = diario[diario["id_service"] == h]
+        if d.empty or len(g) < 2:
+            continue
+        dias = d["dia"].to_numpy()
+        acum = np.concatenate([[0.0], d["cons"].cumsum().to_numpy()])
+        ini = (g["date"].shift(1) - pd.Timedelta(days=rezago)).to_numpy()[1:]
+        fin = (g["date"] - pd.Timedelta(days=rezago)).to_numpy()[1:]
+        i0 = np.searchsorted(dias, ini, side="right")
+        i1 = np.searchsorted(dias, fin, side="right")
+        largo = (fin - ini) / np.timedelta64(1, "D")
+        ok = (i1 - i0) >= 0.95 * largo
+        ami = acum[i1] - acum[i0]
+        fact = g["kwh_facturado"].to_numpy()[1:]
+        valido = ok & (fact > 0)
+        if valido.any():
+            r = ami[valido] / fact[valido]
+            filas.append({"id_service": h, "ciclos_conciliados": int(valido.sum()),
+                          "ratio_ami_factura": float(np.median(r)),
+                          "ciclos_desviados_pct": float(np.mean(np.abs(r - 1) > 0.20))})
+    return pd.DataFrame(filas).set_index("id_service") if filas else pd.DataFrame(
+        columns=["ciclos_conciliados", "ratio_ami_factura", "ciclos_desviados_pct"])
+
+
 # --------------------------------------------------------------------- Auditoría
 def auditar(consumos: pd.DataFrame, facturas: pd.DataFrame) -> pd.DataFrame:
     """Una fila por hogar con la calidad de sus datos."""
@@ -211,6 +250,7 @@ def auditar(consumos: pd.DataFrame, facturas: pd.DataFrame) -> pd.DataFrame:
     aud["facturas_canceladas"] = fg["state"].apply(lambda s: int((s == "Cancelada").sum()))
     aud["factor_duplicacion_conceptos"] = fg["factor_duplicacion"].mean().round(2)
     aud["descuadre_max_cop"] = fg["descuadre"].apply(lambda s: float(s.abs().max())).round(0)
+    aud = aud.join(conciliar_ami_factura(consumos, facturas))
     aud["acometida"] = np.select(
         [aud["v_media_fase_a"] > 180, aud["fases_activas"] >= 2],
         ["Monofásica 240 V", "Bifásica 120/240 V"],

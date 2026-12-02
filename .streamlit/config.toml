@@ -1,0 +1,21 @@
+# Configuración segura por defecto: solo accesible desde este equipo, sin telemetría.
+[server]
+address = "127.0.0.1"
+port = 8501
+headless = true
+maxUploadSize = 50          # MB; los 5 CSV del reto pesan ~20 MB
+enableXsrfProtection = true
+
+[browser]
+gatherUsageStats = false
+serverAddress = "localhost"
+
+[client]
+toolbarMode = "minimal"
+
+[theme]
+# Mantener igual a marca.toml -> [colores] primario
+primaryColor = "#3A7D2C"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F6F3"
+textColor = "#191919"

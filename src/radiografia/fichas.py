@@ -21,7 +21,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from . import config, nilm  # noqa: E402
+from . import config, marca, nilm  # noqa: E402
 
 # Paleta (skill dataviz, instancia de referencia validada) + tintas de texto
 AZUL = "#257de0"
@@ -105,10 +105,12 @@ def grafico_meta_creg(ratio: float) -> str:
 
 
 CSS = """
-:root{--txt:#191919;--txt2:#666;--borde:#e6e6e6;--verde:#2e7d32;--azul:#0b6fa4}
+:root{--txt:#191919;--txt2:#666;--borde:#e6e6e6;--verde:__PRIM__;--azul:__SEC__}
 *{box-sizing:border-box}body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
 color:var(--txt);margin:0;background:#fafafa}
-header{background:linear-gradient(90deg,#3a7d2c,#0b6fa4);color:#fff;padding:22px 32px}
+header{background:linear-gradient(90deg,__PRIM__,__SEC__);color:#fff;padding:22px 32px;
+display:flex;align-items:center;gap:20px}
+header img{height:56px;background:#fff;border-radius:10px;padding:6px}
 header h1{margin:0;font-size:22px}header p{margin:4px 0 0;opacity:.9}
 main{max-width:1180px;margin:0 auto;padding:20px 24px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
@@ -135,12 +137,17 @@ def _badge(texto: str, mapa: dict) -> str:
 
 
 def _pagina(titulo: str, subtitulo: str, cuerpo: str) -> str:
+    m = marca.cargar()
+    css = CSS.replace("__PRIM__", m.primario).replace("__SEC__", m.secundario)
+    logo = m.logo_data_uri()
+    img = f'<img src="{logo}" alt="{e(m.nombre)}">' if logo else ""
     return (f'<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
             f'img-src data:; style-src \'unsafe-inline\'">'
-            f"<title>{e(titulo)}</title><style>{CSS}</style></head><body>"
-            f"<header><h1>{e(titulo)}</h1><p>{e(subtitulo)}</p></header><main>{cuerpo}</main></body></html>")
+            f"<title>{e(titulo)}</title><style>{css}</style></head><body>"
+            f"<header>{img}<div><h1>{e(titulo)}</h1><p>{e(m.nombre)} · {e(subtitulo)}</p></div></header>"
+            f"<main>{cuerpo}</main></body></html>")
 
 
 def ficha_hogar(h: str, r: dict[str, pd.DataFrame]) -> str:

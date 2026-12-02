@@ -1,0 +1,22 @@
+# ============================================================
+#  MARCA: el UNICO lugar donde se cambian colores, nombre y logo
+# ============================================================
+# Reemplace los colores por los HEX oficiales del manual de marca
+# de la empresa (pidalos a la organizacion o tomelos de su sitio web).
+# Los valores por defecto son el verde y azul del banner del reto.
+
+[empresa]
+nombre = "CHEC · Grupo EPM"
+producto = "Radiografía Energética del Hogar"
+eslogan = "Del medidor a la acción ante El Niño"
+
+[colores]
+primario = "#3A7D2C"      # verde: encabezados, botones, acentos
+secundario = "#0B6FA4"    # azul: degradado del encabezado, enlaces
+texto = "#191919"
+fondo = "#FAFAFA"
+
+[logo]
+# Copie el logo oficial (PNG o SVG con fondo transparente) en app/assets/
+# con EXACTAMENTE este nombre. Si no existe, se muestra solo el texto.
+archivo = "app/assets/logo.png"
