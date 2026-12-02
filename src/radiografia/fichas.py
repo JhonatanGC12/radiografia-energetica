@@ -238,8 +238,9 @@ def indice(r: dict[str, pd.DataFrame]) -> str:
     )
     cuerpo = (
         kpis
-        + '<div class="card"><h2>Tabla del ICE por hogar</h2><table><tr><th>Hogar</th><th class="n">ICE</th><th>Banda</th>'
-        '<th>Segmento</th><th class="n">kWh/mes</th><th class="n">P(mora)</th><th>CREG 101 120</th><th>Portafolio (top 3)</th>'
+        + '<div class="card"><h2>Tabla del ICE por hogar</h2><table><tr><th>Hogar</th>'
+        '<th class="n">ICE</th><th>Banda</th><th>Segmento</th><th class="n">kWh/mes</th>'
+        '<th class="n">P(mora)</th><th>CREG 101 120</th><th>Portafolio (top 3)</th>'
         f"<th>Riesgo tarifario</th></tr>{filas}</table></div><br>"
         '<div class="card"><h2>Aporte ante El Niño escalado a EPM</h2><table><tr><th>Escenario</th>'
         "<th class='n'>Adopción</th><th class='n'>Hogares</th><th class='n'>MW evitados en punta</th>"
