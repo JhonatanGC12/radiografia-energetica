@@ -21,10 +21,10 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from . import config, marca, nilm  # noqa: E402
+from . import config, marca, nilm, tema  # noqa: E402
 
 # Paleta (skill dataviz, instancia de referencia validada) + tintas de texto
-AZUL = "#257de0"
+AZUL = marca.cargar().oscuro   # serie única: verde oscuro de la marca
 GRIS = "#9a9a9a"
 TEXTO = "#191919"
 TEXTO_2 = "#666666"
@@ -136,9 +136,9 @@ def _badge(texto: str, mapa: dict) -> str:
     return f'<span class="badge {clase}">{icono} {e(texto)}</span>'
 
 
-def _pagina(titulo: str, subtitulo: str, cuerpo: str) -> str:
+def _pagina(titulo: str, subtitulo: str, cuerpo: str, con_hero: bool = False) -> str:
     m = marca.cargar()
-    css = CSS.replace("__PRIM__", m.primario).replace("__SEC__", m.secundario)
+    css = CSS.replace("__PRIM__", m.primario).replace("__SEC__", m.secundario) + tema.css_animaciones(m)
     logo = m.logo_data_uri()
     img = f'<img src="{logo}" alt="{e(m.nombre)}">' if logo else ""
     return (f'<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">'
@@ -146,8 +146,10 @@ def _pagina(titulo: str, subtitulo: str, cuerpo: str) -> str:
             f'<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
             f'img-src data:; style-src \'unsafe-inline\'">'
             f"<title>{e(titulo)}</title><style>{css}</style></head><body>"
-            f"<header>{img}<div><h1>{e(titulo)}</h1><p>{e(m.nombre)} · {e(subtitulo)}</p></div></header>"
-            f"<main>{cuerpo}</main></body></html>")
+            + (f"{tema.barra_superior(m, ('ICE', 'NILM físico', 'CREG 101 120', 'El Niño'))}"
+               f"{tema.hero(m, titulo, subtitulo, 'Analítica del hogar para EPM')}" if con_hero else
+               f"<header>{img}<div><h1>{e(titulo)}</h1><p>{e(m.nombre)} · {e(subtitulo)}</p></div></header>")
+            + f"<main>{cuerpo}</main></body></html>")
 
 
 def ficha_hogar(h: str, r: dict[str, pd.DataFrame]) -> str:
@@ -257,7 +259,8 @@ def indice(r: dict[str, pd.DataFrame]) -> str:
         "inmediatas; el potencial solar se reporta aparte.</p></div>"
     )
     return _pagina("Radiografía Energética del Hogar",
-                   "Hackatón Innóvate Grupo EPM 2026 · ICE, NILM físico y gemelo CREG 101 120", cuerpo)
+                   "Hackatón Innóvate Grupo EPM 2026 · ICE, NILM físico y gemelo CREG 101 120", cuerpo,
+                   con_hero=True)
 
 
 def _id_seguro(h: object) -> str:

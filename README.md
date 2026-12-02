@@ -97,7 +97,8 @@ Requisito único: Python 3.11 o superior instalado (con "Add python.exe to PATH"
 ### Personalizar la marca (colores y logo)
 
 - **Logo:** copiar el logo oficial como `app/assets/logo.png`. Aparece en la app y en las 22 fichas.
-- **Colores:** editar `marca.toml` → `[colores]` (verde y azul) y `.streamlit/config.toml` → `primaryColor`.
+- **Colores:** editar `marca.toml` → `[colores]` (lima `#80A022`, verde oscuro `#007934` y naranja `#BC5900`, tomados de la paleta pública del sitio web) y `.streamlit/config.toml` → `primaryColor`.
+- **Ilustración animada:** `src/radiografia/tema.py` dibuja en SVG un paisaje **original** (aerogeneradores que giran, energía que fluye por los cables, paneles solares, una casa con medidor). No usa fotos ni logos de terceros, no carga nada de internet y respeta la opción del sistema "reducir movimiento".
 
 ## Cómo ejecutarlo por línea de comandos (opcional)
 
@@ -147,7 +148,7 @@ src/radiografia/
   marca.py       colores y logo desde marca.toml (validados)
   sintetico.py   datos sintéticos con el mismo esquema (pruebas y benchmark)
 app/dashboard.py (aplicación)   marca.toml   Iniciar_Windows.bat   iniciar.sh
-scripts/benchmark_escala.py     tests/ (49 pruebas)     docs/
+scripts/benchmark_escala.py     tests/ (52 pruebas)     docs/
 ```
 
 ## Seguridad
