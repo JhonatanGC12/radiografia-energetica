@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "radiografia-energetica"
-version = "1.1.0"
+version = "1.2.0"
 description = "Índice de Comportamiento Energético (ICE) con NILM físico y gemelo CREG 101 120 - Hackatón Innóvate Grupo EPM 2026"
 readme = "README.md"
 requires-python = ">=3.11"
