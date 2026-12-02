@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop, "feature/**", "release/**", "hotfix/**"]
+  pull_request:
+    branches: [main, develop]
+
+# Mínimo privilegio: el flujo solo lee el repositorio.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  calidad:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Lint y reglas de seguridad (ruff + bandit S)
+        run: ruff check .
+      - name: Pruebas (solo datos sintéticos)
+        run: pytest
+      - name: Benchmark de escalabilidad (rápido)
+        run: python scripts/benchmark_escala.py --hogares 50 200 --dias 120
+      - name: Vulnerabilidades conocidas en dependencias
+        run: pip-audit -r requirements.txt
+
+  secretos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Ningún dato reservado versionado
+        run: |
+          if git ls-files | grep -E '\.(csv|zip|parquet|xlsx)$|^data/|^outputs/'; then
+            echo "::error::Se intentó versionar datos. Están prohibidos por los términos del reto."
+            exit 1
+          fi
+      - name: Escaneo de secretos (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
