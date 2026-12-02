@@ -1,0 +1,41 @@
+# ---------------------------------------------------------------
+# DATOS RESERVADOS DE EPM: NUNCA se versionan (términos, sección 13)
+# ---------------------------------------------------------------
+data/
+outputs/
+*.csv
+*.parquet
+*.zip
+*.xlsx
+!tests/fixtures/*.csv
+
+# Secretos y configuración local
+.env
+.env.*
+*.pem
+*.key
+secrets.*
+.streamlit/secrets.toml
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+build/
+dist/
+.venv/
+venv/
+
+# Notebooks: no subir salidas con datos
+.ipynb_checkpoints/
+
+# Sistema / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
