@@ -82,8 +82,12 @@ def segmentar(consumos: pd.DataFrame, ind: pd.DataFrame, seed: int = config.SEED
     Xs = StandardScaler().fit_transform(X.to_numpy())
 
     resultados = []
+    n = len(X)
+    if n < 4:   # muy pocos hogares para segmentar: un solo grupo, nombrado por su rasgo
+        etiquetas = pd.Series(0, index=X.index, name="cluster")
+        return _nombrar(etiquetas, ind), pd.DataFrame([{"k": 1, "silueta": np.nan}])
     mejor: tuple[float, int, np.ndarray] | None = None
-    for k in range(k_rango[0], k_rango[1] + 1):
+    for k in range(k_rango[0], min(k_rango[1], n - 1) + 1):
         km = KMeans(n_clusters=k, n_init=50, random_state=seed).fit(Xs)
         s = silhouette_score(Xs, km.labels_)
         resultados.append({"k": k, "silueta": round(float(s), 3)})
@@ -97,7 +101,7 @@ def segmentar(consumos: pd.DataFrame, ind: pd.DataFrame, seed: int = config.SEED
 def _nombrar(etiquetas: pd.Series, ind: pd.DataFrame) -> pd.Series:
     """Asigna un nombre legible a cada clúster según su rasgo dominante."""
     perfil = ind.groupby(etiquetas).mean(numeric_only=True)
-    z = (perfil - ind.mean(numeric_only=True)) / ind.std(numeric_only=True)
+    z = ((perfil - ind.mean(numeric_only=True)) / ind.std(numeric_only=True).replace(0, np.nan)).fillna(0)
     nombres: dict[int, str] = {}
     usados: set[str] = set()
     reglas = [
@@ -113,8 +117,8 @@ def _nombrar(etiquetas: pd.Series, ind: pd.DataFrame) -> pd.Series:
             reverse=True,
         )
         nombre = candidatos[0][1] if candidatos and candidatos[0][0] > 0.3 else "Equilibrado"
-        if nombre == "Equilibrado" and nombre in usados:
-            nombre = "Moderado"
+        if nombre in usados:
+            nombre = "Moderado" if "Moderado" not in usados else f"Moderado {len(usados)}"
         usados.add(nombre)
         nombres[int(c)] = nombre
     return etiquetas.map(nombres).rename("segmento_energetico")

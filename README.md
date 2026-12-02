@@ -35,6 +35,20 @@
 - **El Niño (22 hogares):** 12,8 % de ahorro con acciones inmediatas y 1,66 kW evitados en punta. **Escalado a 2,5 M hogares** con 20 % de adopción: **37,7 MW** en punta y **57,3 GWh** en 6 meses.
 - **Modelo de mora:** AUC 0,66 con hogares no vistos y 0,76 en el corte temporal, frente a 0,50 de la referencia. Se usa la logística porque es interpretable y fue la mejor.
 
+## ¿Funciona con otra información?
+
+Sí, con cualquier base que respete **el mismo esquema** de los 5 CSV (mismas columnas del diccionario de datos), sin importar cuántos hogares tenga, cómo se llamen ni de qué período sea. Nada está amarrado a los 22 hogares del reto: lo que dependía de ellos se **infiere de los datos**:
+
+| Antes fijo | Ahora |
+|---|---|
+| Estrato 3 para todos | Estrato inferido por hogar (subsidio 60/50/15 %, sin subsidio, contribución) |
+| Subsistencia 130 kWh | 130 o 173 kWh inferido del tope del subsidio |
+| Recargo CREG del 30 % | 30 % (estratos 1-3) o 50 % (estratos 4-6) según el estrato |
+| Corte de cartera 14-sep-2026 | Vencimiento + días de mora (en el reto da 14-sep-2026, igual al diccionario) |
+| Programa CREG desde sept. 2026 | Si los datos no lo cubren, se simula con los últimos 30 días y la app lo avisa |
+
+Probado automáticamente (`tests/test_generalizacion.py`) con otro período, 3 hogares, 120 hogares, 120 días de historia y estratos del 1 al 5. Con muy pocos datos el modelo de mora pasa a la tasa histórica de cada hogar, en lugar de fallar.
+
 ## Arquitectura
 
 ```mermaid
@@ -133,7 +147,7 @@ src/radiografia/
   marca.py       colores y logo desde marca.toml (validados)
   sintetico.py   datos sintéticos con el mismo esquema (pruebas y benchmark)
 app/dashboard.py (aplicación)   marca.toml   Iniciar_Windows.bat   iniciar.sh
-scripts/benchmark_escala.py     tests/ (42 pruebas)     docs/
+scripts/benchmark_escala.py     tests/ (49 pruebas)     docs/
 ```
 
 ## Seguridad

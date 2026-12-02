@@ -37,19 +37,28 @@ COBERTURA_SOLAR = 0.80            # autoconsumo efectivo del bloque diurno
 
 
 def valor_kwh_ahorrado(kwh_mes: pd.Series, ahorro_kwh: pd.Series, tarifa: pd.Series,
-                      kwh_gravados: pd.Series | None = None) -> pd.Series:
+                      kwh_gravados: pd.Series | None = None, subsistencia: pd.Series | float | None = None,
+                      subsidio_pct: pd.Series | float | None = None,
+                      factor_creg: pd.Series | float | None = None) -> pd.Series:
     """COP/mes de reducir `ahorro_kwh` desde el consumo actual `kwh_mes`.
 
-    Incluye el recargo CREG 101 120 evitado si el hogar está sobre el 110 % de su meta.
+    Usa el estrato inferido de cada hogar (subsidio y subsistencia) e incluye el
+    recargo CREG 101 120 evitado si el hogar está sobre el 110 % de su meta.
     """
-    sub = config.SUBSISTENCIA_KWH_MES
+    sub = config.SUBSISTENCIA_KWH_MES if subsistencia is None else subsistencia
+    pct = config.SUBSIDIO_ESTRATO3 if subsidio_pct is None else subsidio_pct
+    fac = config.CREG_FACTOR_ADICIONAL_E123 if factor_creg is None else factor_creg
     tramo_pleno = np.minimum(ahorro_kwh, (kwh_mes - sub).clip(lower=0))
     tramo_sub = (ahorro_kwh - tramo_pleno).clip(lower=0)
-    valor = tramo_pleno * tarifa + tramo_sub * tarifa * (1 - config.SUBSIDIO_ESTRATO3)
+    valor = tramo_pleno * tarifa + tramo_sub * tarifa * (1 - pct)
     if kwh_gravados is not None:
-        valor = valor + np.minimum(ahorro_kwh, kwh_gravados.fillna(0)) * tarifa * (
-            config.CREG_FACTOR_ADICIONAL_E123)
+        valor = valor + np.minimum(ahorro_kwh, kwh_gravados.fillna(0)) * tarifa * fac
     return valor
+
+
+def _valor(t: pd.DataFrame, ahorro: pd.Series) -> pd.Series:
+    return valor_kwh_ahorrado(t["kwh_mes"], ahorro, t["tarifa_kwh"], t["kwh_gravados_mes"],
+                              t["subsistencia_kwh"], t["subsidio_pct"], t["factor_creg"])
 
 
 @dataclass(frozen=True)
@@ -85,7 +94,7 @@ def candidatos(t: pd.DataFrame) -> list[Recomendacion]:
         f"({_fmt(r.base_kwh_h * 1000)} W día y noche); motores {_fmt(r.uso_motores_kwh_mes)} kWh/mes"), axis=1)
     recs.append(Recomendacion(
         "EFICIENCIA", eleg & (kwh_ef > 1), senal, kwh_ef,
-        valor_kwh_ahorrado(t["kwh_mes"], kwh_ef, t["tarifa_kwh"], t["kwh_gravados_mes"]),
+        _valor(t, kwh_ef),
         (t["base_kwh_h"] - base_ref).clip(lower=0), cero))
 
     # 2) EPM A TU PUERTA: reactiva cobrada, red interna con impedancia anómala
@@ -108,7 +117,7 @@ def candidatos(t: pd.DataFrame) -> list[Recomendacion]:
     # 3) SOLAR: consumo diurno alto, sin paneles, capacidad de pago
     kwh_diurno = t["solar_pct"] * t["kwh_mes"]
     kwh_sol = kwh_diurno * COBERTURA_SOLAR
-    eleg = (t["solar_pct"] >= 0.38) & (t["kwh_mes"] >= config.SUBSISTENCIA_KWH_MES) & (
+    eleg = (t["solar_pct"] >= 0.38) & (t["kwh_mes"] >= t["subsistencia_kwh"]) & (
         t["kwh_inyectado_mes"] < 1) & (t["p_mora"] < 0.5)
     kwp = kwh_diurno / 30 / (config.HSP_DIA * config.RENDIMIENTO_SISTEMA)
     senal = pd.Series([
@@ -116,7 +125,7 @@ def candidatos(t: pd.DataFrame) -> list[Recomendacion]:
         for s, k in zip(t["solar_pct"], kwp, strict=True)], index=idx)
     recs.append(Recomendacion(
         "SOLAR", eleg, senal, kwh_sol,
-        valor_kwh_ahorrado(t["kwh_mes"], kwh_sol, t["tarifa_kwh"], t["kwh_gravados_mes"]), cero, cero))
+        _valor(t, kwh_sol), cero, cero))
 
     # 4) SOLAR + BATERÍAS: prosumidor que vende barato (Exc2) y compra caro en la noche
     kwh_bat = np.minimum(t["kwh_exc2_mes"].fillna(0), t["kw_punta"] * len(config.HORAS_PUNTA) * 30)
@@ -138,7 +147,7 @@ def candidatos(t: pd.DataFrame) -> list[Recomendacion]:
         f"({_fmt(r.kw_punta * 1000)} W promedio en punta)"), axis=1)
     recs.append(Recomendacion(
         "SOLAR_COMUNITARIA", eleg, senal, cero,
-        DESCUENTO_VPP * t["tarifa_kwh"] * np.minimum(t["kwh_mes"], config.SUBSISTENCIA_KWH_MES),
+        DESCUENTO_VPP * t["tarifa_kwh"] * np.minimum(t["kwh_mes"], t["subsistencia_kwh"]),
         kwh_vpp_punta / 30 / len(config.HORAS_PUNTA), cero))
 
     # 6) PREPAGO: estrés de pago -> control del gasto y deuda sin intereses

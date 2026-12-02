@@ -4,8 +4,8 @@ Todo valor numérico vive en `src/radiografia/config.py` o al inicio de cada mó
 
 | Parámetro | Valor | Fuente / justificación |
 |---|---|---|
-| Estrato inferido | 3 (los 22 hogares) | El subsidio es exactamente el 15 % sobre los primeros 130 kWh y no hay contribución (facturas.csv) |
-| Consumo de subsistencia | 130 kWh/mes | Coincide con el tope del subsidio observado (altitud > 1.000 m) |
+| Estrato | Inferido por hogar (`tarifa.py`); en el reto, 3 para los 22 | El subsidio es exactamente el 15 % sobre los primeros 130 kWh y no hay contribución |
+| Consumo de subsistencia | Inferido por hogar: 130 o 173 kWh/mes | Tope del subsidio observado en las facturas de más de 180 kWh |
 | Meta CREG | Mediana de consumos diarios de ciclos completos (25-35 días) de los 12 meses previos; piso = subsistencia; ≥ 180 días | Res. CREG 101 120 de 2026, art. 6 |
 | Banda neutral / ahorro / recargo | 90 % – 110 %; tope de ahorro 30 % de la meta; +30 % del CU para estratos 1-3 | Res. CREG 101 120 de 2026, arts. 10 y 13 |
 | Inicio del programa | 1 de septiembre de 2026 | Res. CREG 101 126 de 2026 |
