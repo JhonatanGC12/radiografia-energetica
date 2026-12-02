@@ -182,7 +182,7 @@ def entrenar_y_puntuar(panel: pd.DataFrame, seed: int = config.SEED
     lr = modelo.named_steps["logisticregression"]
     coef = pd.DataFrame({"variable": VARIABLES, "coef_estandarizado": lr.coef_[0]})
     coef["odds_ratio_por_1_desv"] = np.exp(coef["coef_estandarizado"])
-    coef = coef.sort_values("coef_estandarizado", key=np.abs, ascending=False)
+    coef = coef.sort_values("coef_estandarizado", key=np.abs, ascending=False).reset_index(drop=True)
 
     # Contribución de cada variable al score de cada hogar (explicación local)
     Xs = modelo.named_steps["standardscaler"].transform(_imputar(ultima[VARIABLES], med))
