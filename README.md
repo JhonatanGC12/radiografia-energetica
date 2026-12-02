@@ -26,6 +26,7 @@
 3. **Rayos X:** 8 hogares muestran firma de cargas de 240 V. En **H02 y H04, la fase B tiene ~3 veces la impedancia de la fase A** (≈0,41 Ω contra 0,12–0,16 Ω), una posible conexión floja que justifica una visita de *EPM a tu puerta*.
 4. **CREG 101 120:** con el consumo real de septiembre de 2026, **3 hogares ya estarían en recargo**; con +5 % de consumo por El Niño serían 5. Con el plan propuesto quedaría **1**.
 5. **Anomalía:** H11 bajó a 0,24 kWh/día (5 % de su meta). Sin esta alerta "ganaría" ahorro reconocido sin haber ahorrado nada.
+6. **Las mediciones cuadran:** al sumar el AMI en cada ciclo (rezago de lectura de 8 días), la mediana de la relación medidor/factura es 1,00, con correlación de 0,90 en 296 ciclos. H08, H11 y H12 tienen ≥25 % de ciclos con más de 20 % de diferencia: se marcan para **revisar lectura o facturación (posible pérdida no técnica)**.
 
 ## Resultados
 
@@ -71,7 +72,20 @@ Extrapolación a 2,500,000 hogares: ~15.7 h en 1 núcleo; ~0.49 h con 32 núcleo
 
 La actualización mensual procesa solo el mes nuevo, es decir ~1/12 de ese costo.
 
-## Cómo ejecutarlo
+## Cómo usarlo: aplicación sin comandos
+
+1. **Doble clic en `Iniciar_Windows.bat`** (en macOS o Linux: `./iniciar.sh`). La primera vez crea el entorno e instala todo (unos minutos); después abre en segundos.
+2. Se abre el navegador en `http://localhost:8501`. En el panel izquierdo: **cargar los 5 CSV** → **Guardar archivos** → **▶ Ejecutar análisis**.
+3. Explorar las 4 pestañas y descargar las fichas en ZIP desde el mismo panel.
+
+Requisito único: Python 3.11 o superior instalado (con "Add python.exe to PATH").
+
+### Personalizar la marca (colores y logo)
+
+- **Logo:** copiar el logo oficial como `app/assets/logo.png`. Aparece en la app y en las 22 fichas.
+- **Colores:** editar `marca.toml` → `[colores]` (verde y azul) y `.streamlit/config.toml` → `primaryColor`.
+
+## Cómo ejecutarlo por línea de comandos (opcional)
 
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
@@ -115,14 +129,16 @@ src/radiografia/
   portafolio.py  motor de recomendación con señal de origen
   nino.py        plan por hogar y aporte agregado/escalado
   fichas.py      fichas HTML autocontenidas
-  tablero.py     lógica del dashboard (probada sin Streamlit)
+  tablero.py     lógica de la app: carga segura de CSV, ejecución y descargas
+  marca.py       colores y logo desde marca.toml (validados)
   sintetico.py   datos sintéticos con el mismo esquema (pruebas y benchmark)
-app/dashboard.py     scripts/benchmark_escala.py     tests/ (34 pruebas)     docs/
+app/dashboard.py (aplicación)   marca.toml   Iniciar_Windows.bat   iniciar.sh
+scripts/benchmark_escala.py     tests/ (42 pruebas)     docs/
 ```
 
 ## Seguridad
 
-Los datos nunca salen del equipo: `.gitignore`, un *pre-commit* y la CI bloquean cualquier CSV. Las pruebas usan solo datos sintéticos. El parser de facturas no ejecuta código y las fichas escapan todo el texto con una política CSP estricta. El dashboard corre en 127.0.0.1. Detalle en [SECURITY.md](SECURITY.md).
+Los datos nunca salen del equipo: `.gitignore`, un *pre-commit* y la CI bloquean cualquier CSV. Las pruebas usan solo datos sintéticos. El parser de facturas no ejecuta código y las fichas escapan todo el texto con una política CSP estricta. La app corre en 127.0.0.1 (fijado en `.streamlit/config.toml`). Los CSV subidos se validan por nombre (lista blanca), tamaño y encabezado, y nunca salen del equipo. Detalle en [SECURITY.md](SECURITY.md).
 
 ## Flujo de trabajo (Gitflow)
 
