@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import config, creg, etl, ice, mora, nilm, nino, perfiles, portafolio
+from . import config, creg, etl, fichas, ice, mora, nilm, nino, perfiles, portafolio
 
 log = logging.getLogger("radiografia")
 
@@ -114,6 +114,7 @@ def ejecutar(data_dir: Path, out_dir: Path, tamano_lote: int = 5000,
         "semilla": cfg.seed,
     }
     _exportar(resultados, meta, out_dir)
+    fichas.generar(resultados, out_dir)
     log.info("Pipeline completo en %.1f s", meta["segundos"])
     return resultados
 
