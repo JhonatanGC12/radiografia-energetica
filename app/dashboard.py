@@ -20,9 +20,9 @@ import streamlit as st
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src"))
 
-from radiografia import config, marca, tablero  # noqa: E402
+from radiografia import config, marca, tablero, tema  # noqa: E402
 
-AZUL, GRIS = "#257de0", "#9a9a9a"
+GRIS = "#9a9a9a"
 COLOR_ESTADO = {"Ahorro reconocido": "#0aac23", "Neutral": "#fbb315", "Recargo": "#dc3c3d"}
 ICONO_ESTADO = {"Ahorro reconocido": "✔", "Neutral": "●", "Recargo": "▲",
                 "Bajo": "✔", "Medio": "●", "Alto": "▲"}
@@ -33,14 +33,9 @@ MARCA = marca.cargar()
 DATA_DIR = Path(os.environ.get("RADIOGRAFIA_DATA", str(RAIZ / "data" / "raw")))
 OUT_DIR = Path(os.environ.get("RADIOGRAFIA_OUT", str(RAIZ / "outputs")))
 
-# Colores de marca (validados como #RRGGBB en marca.py, no se inyecta texto libre)
-st.markdown(f"""<style>
-.banner {{background: linear-gradient(90deg, {MARCA.primario}, {MARCA.secundario}); color: #fff;
-  padding: 18px 26px; border-radius: 14px; margin-bottom: 14px;}}
-.banner h1 {{color: #fff; margin: 0; font-size: 1.9rem;}}
-.banner p {{margin: 4px 0 0; opacity: .92;}}
-div.stButton > button[kind="primary"] {{background: {MARCA.primario}; border-color: {MARCA.primario};}}
-</style>""", unsafe_allow_html=True)
+# Tema de marca: colores validados como #RRGGBB en marca.py (no se inyecta texto libre)
+st.markdown(f"<style>{tema.css_animaciones(MARCA)}{tema.css_streamlit(MARCA)}</style>", unsafe_allow_html=True)
+AZUL = MARCA.oscuro   # serie única de los gráficos en el verde oscuro de la marca (contraste 5,9:1)
 if MARCA.logo and MARCA.logo.is_file():
     st.logo(str(MARCA.logo))
 
@@ -94,9 +89,10 @@ with st.sidebar:
         st.download_button("Fichas de los hogares (ZIP)", tablero.zip_fichas(OUT_DIR),
                            "fichas_hogares.zip", "application/zip")
 
-st.markdown(f"""<div class="banner"><h1>⚡ {html.escape(MARCA.producto)}</h1>
-<p>{html.escape(MARCA.nombre)} · {html.escape(MARCA.eslogan)} · ICE + NILM físico + gemelo CREG 101 120</p>
-</div>""", unsafe_allow_html=True)
+st.markdown(tema.barra_superior(MARCA, ("ICE", "NILM físico", "CREG 101 120", "El Niño")),
+            unsafe_allow_html=True)
+st.markdown(tema.hero(MARCA, MARCA.producto, f"{MARCA.eslogan} · ICE + NILM físico + gemelo CREG 101 120",
+                      "Analítica del hogar para EPM"), unsafe_allow_html=True)
 
 if not tablero.salidas_listas(OUT_DIR):
     st.info("👈 Para empezar: cargue los 5 CSV del reto en el panel izquierdo y pulse **Ejecutar análisis**.")

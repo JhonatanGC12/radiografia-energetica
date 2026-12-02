@@ -15,7 +15,7 @@ toolbarMode = "minimal"
 
 [theme]
 # Mantener igual a marca.toml -> [colores] primario
-primaryColor = "#3A7D2C"
+primaryColor = "#80A022"
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F3F6F3"
-textColor = "#191919"
+secondaryBackgroundColor = "#F4F8EC"
+textColor = "#3D3D3D"
