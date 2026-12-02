@@ -51,8 +51,8 @@ def plan_por_hogar(t: pd.DataFrame, top_largo: pd.DataFrame, creg_estres: pd.Dat
     recargo_nino = p["ratio_meta_nino"] > config.CREG_BANDA_ALTA
     pago_fragil = t["p_mora"] >= 0.5
     p["riesgo_alza_tarifaria"] = np.select(
-        [recargo_nino & pago_fragil, recargo_nino, pago_fragil & (t["kwh_mes"] > config.SUBSISTENCIA_KWH_MES)],
-        ["Alto", "Medio", "Medio"], default="Bajo")
+        [recargo_nino & pago_fragil, recargo_nino | pago_fragil],
+        ["Alto", "Medio"], default="Bajo")
     p["recargo_nino_cop_mes"] = creg_estres["recargo_cop_mes"].reindex(t.index).fillna(0)
     return p
 
