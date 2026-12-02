@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "radiografia-energetica"
+version = "1.0.0"
+description = "Índice de Comportamiento Energético (ICE) con NILM físico y gemelo CREG 101 120 - Hackatón Innóvate Grupo EPM 2026"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Ver LICENSE y sección 15 de los términos del Hackatón" }
+dependencies = [
+    "pandas>=2.2,<4",
+    "numpy>=1.26,<3",
+    "scikit-learn>=1.4,<2",
+    "scipy>=1.11,<2",
+    "matplotlib>=3.8,<4",
+]
+
+[project.optional-dependencies]
+dashboard = ["streamlit>=1.36,<2", "altair>=5.3,<6"]
+dev = ["pytest>=8", "ruff>=0.6", "pip-audit>=2.7"]
+
+[project.scripts]
+radiografia = "radiografia.pipeline:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::RuntimeWarning"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = ["src", "tests", "app", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "S"]
+ignore = ["S101"]           # assert es válido en pruebas
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S603", "S607"]
