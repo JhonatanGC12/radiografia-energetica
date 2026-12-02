@@ -6,4 +6,4 @@ scipy>=1.11,<2
 matplotlib>=3.8,<4
 # Dashboard (se ejecuta local, sin enviar datos a servicios externos)
 streamlit>=1.36,<2
-altair>=5.3,<6
+altair>=5.3,<7
