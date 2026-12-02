@@ -192,7 +192,7 @@ def ficha_hogar(h: str, r: dict[str, pd.DataFrame]) -> str:
     )
     creg_txt = (
         f"<p>Meta individual: <b>{_num(t.meta_kwh_dia)} kWh/día</b> · "
-        f"Consumo sept. 2026: <b>{_num(t.kwh_dia_programa)} kWh/día</b> · "
+        f"Consumo en el programa: <b>{_num(t.kwh_dia_programa)} kWh/día</b> · "
         f"Estado: {_badge(t.estado_creg, ESTADO_CREG)}</p>"
         f"<p>Con el plan: {_badge(plan.estado_creg_con_plan, ESTADO_CREG)} · "
         f"Riesgo por alza tarifaria: {_badge(plan.riesgo_alza_tarifaria, RIESGO)}</p>"
