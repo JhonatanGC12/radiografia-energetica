@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 SEED = 42
+VERSION_ESQUEMA_SALIDAS = 2
 
 # Fecha de corte de facturación y mora (diccionario de datos, sección 1).
 FECHA_CORTE = "2026-09-14"

@@ -111,6 +111,13 @@ def _suma(conceptos: list[dict], prefijos: tuple[str, ...], campo: str = "total"
     ))
 
 
+def _suma_contiene(conceptos: list[dict], texto: str, campo: str = "total") -> float:
+    return float(sum(
+        float(c.get(campo) or 0) for c in conceptos
+        if texto.casefold() in str(c.get("concept", "")).casefold()
+    ))
+
+
 def _primer_valor(conceptos: list[dict], nombre: str, campo: str) -> float:
     for c in conceptos:
         if c.get("concept") == nombre and c.get(campo):
@@ -146,14 +153,26 @@ def cargar_facturas(ruta: Path) -> pd.DataFrame:
     df["cop_subsidio"] = conceptos.map(lambda L: _suma(L, ("Subsidios",)))
     df["cop_contribucion"] = conceptos.map(lambda L: _suma(L, ("Contribución",)))
     df["cop_reactiva"] = conceptos.map(lambda L: _suma(L, ("Energía reactiva",)))
+    df["cop_reactiva_exceso"] = conceptos.map(
+        lambda L: _suma_contiene(L, "Energía reactiva en exceso"))
     df["kvarh_reactiva_cobrada"] = conceptos.map(
         lambda L: _suma(L, ("Energía reactiva",), "quantity"))
     df["cop_intereses_mora"] = conceptos.map(lambda L: _suma(L, ("Intereses mora",)))
     df["cop_ajustes"] = conceptos.map(lambda L: _suma(L, ("Ajuste",)))
     df["kwh_exc1"] = conceptos.map(lambda L: _suma(L, ("Excedentes autogeneración Exc1",), "quantity"))
     df["kwh_exc2"] = conceptos.map(lambda L: _suma(L, ("Excedentes autogeneración Exc2",), "quantity"))
+    df["tarifa_unitaria_exc1"] = conceptos.map(
+        lambda L: _primer_valor(L, "Excedentes autogeneración Exc1", "unit_value"))
+    df["tarifa_unitaria_exc2"] = conceptos.map(
+        lambda L: _primer_valor(L, "Excedentes autogeneración Exc2", "unit_value"))
     df["precio_exc2"] = conceptos.map(
         lambda L: -_primer_valor(L, "Excedentes autogeneración Exc2", "unit_value"))
+    df["cop_comercializacion_excedentes"] = conceptos.map(
+        lambda L: _suma(L, ("Comercialización excedentes autogeneración",)))
+    df["cantidad_comercializacion_excedentes"] = conceptos.map(
+        lambda L: _suma(L, ("Comercialización excedentes autogeneración",), "quantity"))
+    df["tarifa_comercializacion_excedentes"] = conceptos.map(
+        lambda L: _primer_valor(L, "Comercialización excedentes autogeneración", "unit_value"))
     df["total_conceptos"] = conceptos.map(lambda L: float(sum(float(c["total"] or 0) for c in L)))
     df["descuadre"] = df["payment_value"] - df["total_conceptos"]
 
@@ -278,9 +297,16 @@ def cargar_todo(data_dir: Path) -> dict[str, pd.DataFrame]:
     facturas = unir_mora(facturas, data_dir / "dias_mora.csv", data_dir / "fecha_pago.csv")
     cuentas = cargar_cuentas(data_dir / "cuentas.csv")
     corte = inferir_fecha_corte(data_dir / "dias_mora.csv", facturas)
+    limite_exclusivo = pd.Timestamp(corte).normalize() + pd.Timedelta(days=1)
+    consumos = consumos[consumos["date"] < limite_exclusivo].copy()
+    facturas = facturas[facturas["date"] < limite_exclusivo].copy()
+    if consumos.empty or facturas.empty:
+        raise DatosInvalidos(f"No hay lecturas AMI y facturas válidas hasta la fecha de corte {corte.date()}")
     hogares = sorted(set(consumos["id_service"]) & set(facturas["id_service"]))
     if not hogares:
         raise DatosInvalidos("No hay hogares comunes entre consumos y facturas")
+    consumos = consumos[consumos["id_service"].isin(hogares)].copy()
+    facturas = facturas[facturas["id_service"].isin(hogares)].copy()
     return {
         "consumos": consumos,
         "facturas": facturas,

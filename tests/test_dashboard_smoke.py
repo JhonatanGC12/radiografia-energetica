@@ -3,11 +3,15 @@ y Altair simulados para detectar errores de nombres, columnas o tipos."""
 
 from __future__ import annotations
 
+import io
 import runpy
+import shutil
 import sys
+import zipfile
 from pathlib import Path
 from unittest import mock
 
+import pandas as pd
 import pytest
 
 from radiografia import tablero
@@ -32,19 +36,25 @@ def _streamlit_falso() -> mock.MagicMock:
 
 
 def _correr(st) -> None:
-    with mock.patch.dict(sys.modules, {"streamlit": st, "altair": mock.MagicMock(name="altair")}):
+    modulos = {"streamlit": st, "streamlit.components": st.components,
+               "streamlit.components.v1": st.components.v1, "altair": mock.MagicMock(name="altair")}
+    with mock.patch.dict(sys.modules, modulos):
         runpy.run_path(str(RAIZ / "app" / "dashboard.py"), run_name="__main__")
 
 
 def test_dashboard_con_resultados(resultados, datos_sinteticos, monkeypatch):
     _, out = resultados
     st = _streamlit_falso()
+    monkeypatch.delattr(tablero, "fila_hogar")
     monkeypatch.setenv("RADIOGRAFIA_OUT", str(out))
     monkeypatch.setenv("RADIOGRAFIA_DATA", str(datos_sinteticos))
+    monkeypatch.setenv("RADIOGRAFIA_DEMO_SINTETICA", "1")
     _correr(st)
     st.error.assert_not_called()
+    assert any("datos son sintéticos" in str(c.args[0]) for c in st.warning.call_args_list)
     assert st.altair_chart.call_count >= 5
     st.download_button.assert_called()
+    st.components.v1.html.assert_called_once()          # la ficha se ve dentro de la app
 
 
 def test_dashboard_sin_resultados_muestra_bienvenida(tmp_path, monkeypatch):
@@ -90,3 +100,44 @@ def test_guardar_archivos_rechaza_encabezado(tmp_path):
 def test_zip_fichas(resultados):
     _, out = resultados
     assert tablero.zip_fichas(out)[:2] == b"PK"
+
+
+def test_zip_fichas_excluye_hogares_que_no_estan_en_la_tabla(resultados, tmp_path):
+    r, out = resultados
+    copia = tmp_path / "salidas"
+    copia.mkdir()
+    shutil.copy2(out / "tabla_ice.csv", copia / "tabla_ice.csv")
+    shutil.copytree(out / "fichas", copia / "fichas")
+    (copia / "fichas" / "ficha_H999.html").write_text("obsoleta", encoding="utf-8")
+
+    with zipfile.ZipFile(io.BytesIO(tablero.zip_fichas(copia))) as archivo:
+        nombres = {Path(nombre).name for nombre in archivo.namelist()}
+
+    esperados = {"index.html"} | {f"ficha_{hogar}.html" for hogar in r["tabla_ice"].index}
+    assert nombres == esperados
+
+
+def test_salidas_completan_fases_desde_diagnostico_si_maestra_no_las_tiene(resultados, tmp_path):
+    _, out = resultados
+    copia = tmp_path / "salidas_legacy"
+    shutil.copytree(out, copia)
+    maestra = pd.read_csv(copia / "maestra.csv")
+    maestra.drop(columns=["fases_activas"]).to_csv(copia / "maestra.csv", index=False)
+
+    assert tablero.salidas_listas(copia)
+    cargadas = tablero.cargar_salidas(copia)
+    assert "fases_activas" in cargadas["maestra"]
+    assert cargadas["maestra"]["fases_activas"].equals(
+        cargadas["diagnostico_electrico"]["fases_activas"])
+
+
+def test_fila_hogar_usa_diagnostico_si_maestra_y_tabla_ice_son_antiguas(resultados):
+    r, _ = resultados
+    hogar = r["diagnostico_electrico"].index[0]
+    r["maestra"] = r["maestra"].drop(columns=["fases_activas", "tipo_acometida"])
+    r["tabla_ice"] = r["tabla_ice"].drop(columns=["fases_activas", "tipo_acometida"])
+
+    fila = tablero.fila_hogar(r, hogar)
+
+    assert fila["fases_activas"] == r["diagnostico_electrico"].loc[hogar, "fases_activas"]
+    assert fila["tipo_acometida"] == r["diagnostico_electrico"].loc[hogar, "tipo_acometida"]

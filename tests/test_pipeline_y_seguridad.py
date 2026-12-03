@@ -10,7 +10,8 @@ RAIZ = Path(__file__).resolve().parents[1]
 
 ENTREGABLES = [
     "tabla_ice.csv", "portafolio.csv", "plan_nino.csv", "aporte_muestra.csv",
-    "aporte_escalado.csv", "validacion_mora.csv", "metadatos.json",
+    "aporte_escalado.csv", "validacion_mora.csv", "diagnostico_electrico.csv",
+    "perfil_autogeneracion.csv", "metadatos.json",
 ]
 
 
@@ -26,7 +27,10 @@ def test_tabla_ice_completa(resultados):
     r, _ = resultados
     t = r["tabla_ice"]
     obligatorias = {"ICE", "S_eficiencia", "S_punta", "S_calidad", "S_pago",
-                    "segmento_energetico", "producto_1", "riesgo_alza_tarifaria"}
+                    "segmento_energetico", "producto_1", "riesgo_alza_tarifaria",
+                    "diagnostico_calidad_electrica", "perfil_autogeneracion",
+                    "paquete_recomendado_sin_redundancia", "senal_1", "senal_2", "senal_3",
+                    "alerta_tecnica_preventiva", "cop_valor_epm_mes"}
     assert obligatorias <= set(t.columns)
     assert t["ICE"].notna().all()
 

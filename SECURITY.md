@@ -32,3 +32,24 @@ cualquier salida, confirmar con la organización (términos, sección 13).
 ## Reportar una vulnerabilidad
 
 Escribir al equipo por los canales oficiales del Hackatón.
+
+## Revisión de seguridad (v1.4.0)
+
+| Riesgo | Control implementado | Verificado por |
+|---|---|---|
+| Fuga de datos de EPM a internet | App solo en `127.0.0.1`, sin telemetría (`.streamlit/config.toml`); sin CDN ni fuentes remotas | Configuración + prueba `test_hero_es_original_y_offline` |
+| Datos en GitHub | `.gitignore`, gancho de pre-commit y paso de CI que bloquean CSV/ZIP/XLSX | `test_ningun_dato_versionado` |
+| Archivo malicioso subido a la app | Lista blanca de nombres (nunca se usa la ruta del navegador), máximo 50 MB, validación de encabezado | `test_guardar_archivos_*` (incluye `../../evil.csv`) |
+| Ejecución de código desde las facturas | `ast.literal_eval` (solo literales), límite de tamaño y estructura | `test_parser_no_ejecuta_codigo` |
+| Inyección HTML/CSS (XSS) | Todo texto se escapa; colores validados `#RRGGBB`; CSP estricta en fichas; ficha embebida en iframe aislado | `test_colores_invalidos_no_se_inyectan` |
+| Rutas manipuladas en fichas | Identificadores de hogar validados con `[A-Za-z0-9_-]` | `_id_seguro`, `ficha_html` |
+| Peticiones de otros sitios (CSRF) | `enableXsrfProtection = true` | Configuración |
+| Secretos en el repositorio | No se necesitan credenciales; gitleaks en todo el historial | CI |
+| Dependencias vulnerables | Versiones acotadas + `pip-audit` en CI | CI |
+
+### Riesgos residuales (para producción en EPM)
+
+1. **Sin autenticación:** es una app de escritorio de un solo usuario. Para desplegarla en un servidor se requiere SSO corporativo (Azure AD), HTTPS y roles.
+2. **Datos en reposo sin cifrar** en `data/raw/`: usar el cifrado del disco (BitLocker) y borrar los CSV al terminar el Hackatón.
+3. **Dependencias con rangos de versión:** en producción, congelar versiones exactas con hashes (`pip-compile --generate-hashes`).
+4. Los mensajes de error se muestran completos al usuario (útil para depurar en local; en un servidor deben ir solo al log).

@@ -14,6 +14,7 @@ from . import config
 
 DESPLAZAMIENTO_HABITO = 0.50   # fracción de la carga resistiva en punta que se mueve de hora
 TOPE_AHORRO = 0.35             # ningún plan promete más del 35 % del consumo
+TOPE_PUNTA = 0.20              # ni más del 20 % de su demanda en punta (conservador frente a programas reales)
 ESTRES_CONSUMO_NINO = 0.05     # +5 % de consumo por calor (supuesto del escenario)
 
 
@@ -35,7 +36,8 @@ def plan_por_hogar(t: pd.DataFrame, top_largo: pd.DataFrame, creg_estres: pd.Dat
     p["kwh_ahorro_mes"] = np.minimum(sum_inm["kwh_ahorro_mes"], TOPE_AHORRO * t["kwh_mes"])
     p["kwh_estructural_mes"] = sum_est
     p["kw_habito_punta"] = t["kw_resistivo_en_punta"] * DESPLAZAMIENTO_HABITO
-    p["kw_evitados_punta"] = sum_inm["kw_evitados_punta"] + p["kw_habito_punta"]
+    p["kw_evitados_punta"] = np.minimum(sum_inm["kw_evitados_punta"] + p["kw_habito_punta"],
+                                        TOPE_PUNTA * t["kw_punta"])
     p["cop_ahorro_mes"] = sum_inm["cop_ahorro_cliente_mes"]
 
     meta_mes = t["meta_kwh_dia"] * 30
@@ -74,7 +76,9 @@ def aporte(plan: pd.DataFrame, kwh_mes: pd.Series) -> dict[str, pd.DataFrame]:
 
     kw_hogar = plan["kw_evitados_punta"].mean()
     kwh_hogar = plan["kwh_ahorro_mes"].mean()
-    riesgo_pct = (plan["riesgo_alza_tarifaria"] != "Bajo").mean()
+    alto_pct = (plan["riesgo_alza_tarifaria"] == "Alto").mean()
+    medio_pct = (plan["riesgo_alza_tarifaria"] == "Medio").mean()
+    consumo_hogar = kwh_mes.mean()
     filas = []
     for e in config.ESCENARIOS:
         hogares = config.HOGARES_EPM_ESCALA * e.adopcion
@@ -84,6 +88,9 @@ def aporte(plan: pd.DataFrame, kwh_mes: pd.Series) -> dict[str, pd.DataFrame]:
             "hogares_adoptantes": int(hogares),
             "MW_evitados_punta": hogares * kw_hogar / 1000,
             "GWh_ahorrados_6m": hogares * kwh_hogar * config.MESES_NINO / 1e6,
-            "clientes_en_riesgo_estimados": int(config.HOGARES_EPM_ESCALA * riesgo_pct),
+            # energía ahorrada expresada en hogares abastecidos durante los 6 meses
+            "hogares_equivalentes_abastecidos": int(hogares * kwh_hogar / consumo_hogar) if consumo_hogar else 0,
+            "clientes_riesgo_alto": int(config.HOGARES_EPM_ESCALA * alto_pct),
+            "clientes_en_vigilancia": int(config.HOGARES_EPM_ESCALA * medio_pct),
         })
     return {"muestra": muestra.round(2), "escalado": pd.DataFrame(filas).round(1)}

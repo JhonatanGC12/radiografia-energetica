@@ -142,3 +142,46 @@ def test_valor_kwh_respeta_subsidio():
     v = portafolio.valor_kwh_ahorrado(kwh_mes, ahorro, tarifa)
     assert v.iloc[0] == pytest.approx(50 * 800)                 # todo sobre subsistencia
     assert v.iloc[1] == pytest.approx(50 * 800 * 0.85)          # todo bajo subsistencia
+
+
+def test_paquetes_no_combinan_productos_de_generacion(resultados):
+    r, _ = resultados
+    generacion = {"SOLAR", "SOLAR_BATERIAS", "SOLAR_COMUNITARIA"}
+    for _, grupo in r["portafolio"].groupby("id_service"):
+        assert len(set(grupo["codigo"]) & generacion) <= 1
+
+
+def test_alto_riesgo_bloquea_capex_y_prioriza_control_de_gasto(resultados):
+    r, _ = resultados
+    t = r["maestra"].copy()
+    t.loc["H01", "p_mora"] = 0.90
+    t.loc["H01", "alerta_tecnica_preventiva"] = False
+    t.loc["H01", "perfil_autogeneracion"] = "Consumidor_Diurno"
+
+    detalle, _ = portafolio.recomendar(t)
+    codigos = set(detalle.loc[detalle["id_service"] == "H01", "codigo"])
+
+    assert "EFICIENCIA" in codigos
+    assert "PREPAGO" in codigos
+    assert not codigos & {"SOLAR", "SOLAR_BATERIAS"}
+
+
+def test_alerta_tecnica_va_primero_y_totales_no_se_duplican(resultados):
+    r, _ = resultados
+    t = r["maestra"].copy()
+    t.loc["H10", "p_mora"] = 0.10
+    t.loc["H10", "alerta_tecnica_preventiva"] = True
+    t.loc["H10", "diagnostico_calidad_electrica"] = "reactive_ex > 0 en 12% de horas"
+    detalle, ancho = portafolio.recomendar(t)
+
+    assert ancho.loc["H10", "producto_1"] == "EPM_A_TU_PUERTA"
+    senal = detalle.query("id_service == 'H10' and codigo == 'EPM_A_TU_PUERTA'")["senal_origen"].iloc[0]
+    assert senal == "reactive_ex > 0 en 12% de horas"
+    sumas = detalle.groupby("id_service")[[
+        "kwh_ahorro_mes", "cop_ahorro_cliente_mes", "cop_valor_epm_mes",
+    ]].sum()
+    for hogar, fila in sumas.iterrows():
+        assert ancho.loc[hogar, "kwh_ahorro_mes"] == pytest.approx(fila["kwh_ahorro_mes"])
+        assert ancho.loc[hogar, "cop_ahorro_cliente_mes"] == pytest.approx(
+            fila["cop_ahorro_cliente_mes"])
+        assert ancho.loc[hogar, "cop_valor_epm_mes"] == pytest.approx(fila["cop_valor_epm_mes"])

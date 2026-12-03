@@ -7,7 +7,8 @@ Reglas (Ley 142 de 1994 y Res. CREG vigentes; valores típicos):
   * Subsidio ~60 % -> estrato 1; ~50 % -> estrato 2; ~15 % -> estrato 3
     (los topes de 60/50 % son máximos legales; se clasifica por cercanía).
   * Sin subsidio ni contribución -> estrato 4.
-  * Con contribución (+20 %) -> estratos 5-6.
+  * Con contribución (+20 %) -> estratos 5-6 (no se distinguen por factura; se
+    reporta como 5, que en la app se muestra "5-6").
   * Subsistencia: el subsidio solo cubre hasta 130 o 173 kWh/mes (según
     altitud); se estima con las facturas que superan 180 kWh.
 """
@@ -33,16 +34,23 @@ def inferir(facturas: pd.DataFrame) -> pd.DataFrame:
         con = g["cop_contribucion"]
         bajo = g[g["kwh_facturado"] <= 120]
         if (sub > 0).mean() >= 0.5:
-            base = bajo if len(bajo) else g
-            pct = float(np.median(-base["cop_subsidio"] / (
-                np.minimum(base["kwh_facturado"], config.SUBSISTENCIA_KWH_MES) * base["tarifa_kwh"])))
+            # Se estiman juntos subsidio y subsistencia: la subsistencia correcta es la que
+            # hace el % de subsidio más estable entre facturas (menor coeficiente de variación).
+            con_sub = g[sub > 0]
+            mejor = None
+            for s_cand in SUBSISTENCIAS:
+                r = -con_sub["cop_subsidio"] / (np.minimum(con_sub["kwh_facturado"], s_cand) * con_sub["tarifa_kwh"])
+                cv = float(r.std(ddof=0) / r.mean()) if r.mean() > 0 else np.inf
+                # desempate: el % de subsidio debe parecerse a uno legal (60, 50 o 15 %)
+                dist = min(abs(float(r.median()) - v) for v in SUBSIDIOS_REFERENCIA.values())
+                puntaje = cv + dist
+                if mejor is None or puntaje < mejor[0] - 1e-9:
+                    mejor = (puntaje, float(s_cand), float(r.median()))
+            _, subsist, pct = mejor
+            if len(bajo) and (bajo["cop_subsidio"] < 0).any():       # con consumos bajos el % es exacto
+                b = bajo[bajo["cop_subsidio"] < 0]
+                pct = float(np.median(-b["cop_subsidio"] / (b["kwh_facturado"] * b["tarifa_kwh"])))
             estrato = min(SUBSIDIOS_REFERENCIA, key=lambda k: abs(SUBSIDIOS_REFERENCIA[k] - pct))
-            alto = g[g["kwh_facturado"] >= 180]
-            if len(alto) and pct > 0:
-                est = float(np.median(-alto["cop_subsidio"] / (alto["tarifa_kwh"] * pct)))
-                subsist = float(SUBSISTENCIAS[np.argmin(np.abs(SUBSISTENCIAS - est))])
-            else:
-                subsist = config.SUBSISTENCIA_KWH_MES
         elif (con > 0).mean() >= 0.5:
             pct, estrato, subsist = 0.0, 5, config.SUBSISTENCIA_KWH_MES
         else:

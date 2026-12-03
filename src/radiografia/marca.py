@@ -14,7 +14,7 @@ HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 @dataclass(frozen=True)
 class Marca:
-    nombre: str = "CHEC · Grupo EPM"
+    nombre: str = "Grupo EPM"
     producto: str = "Radiografía Energética del Hogar"
     eslogan: str = "Del medidor a la acción ante El Niño"
     primario: str = "#80A022"

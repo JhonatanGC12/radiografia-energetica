@@ -46,3 +46,24 @@ def test_inferencia_de_estrato(tmp_path):
 def test_fecha_corte_se_infiere(datos_sinteticos):
     d = etl.cargar_todo(datos_sinteticos)
     assert d["fecha_corte"] == pd.Timestamp("2026-09-14")
+
+
+def test_detecta_anomalias_sembradas(tmp_path):
+    """Datos con 3 anomalías conocidas: la app debe encontrar las tres."""
+    d = sintetico.generar(tmp_path / "raw", n_hogares=12, dias=420, inicio="2025-08-01", seed=21,
+                          prosumidores=2, estratos_ciclo=6, facturas_desde_ami=True, anomalias=True)
+    r = pipeline.ejecutar(d, tmp_path / "out")
+    t, m = r["tabla_ice"], r["maestra"]
+    assert "casi nulo" in str(t.loc["H12", "alerta_calidad_datos"])            # vivienda desocupada
+    assert "medidor y factura" in str(t.loc["H11", "alerta_calidad_datos"])    # posible pérdida
+    assert "EPM_A_TU_PUERTA" in t.loc["H10", ["producto_1", "producto_2", "producto_3"]].tolist()
+    assert m.loc["H10", "fp_inductivo"] < 0.85                                  # reactiva alta
+    assert "SOLAR_BATERIAS" in r["portafolio"].query("id_service == 'H01'")["codigo"].tolist()
+
+
+def test_estratos_1_a_6_con_subsistencia_173(tmp_path):
+    d = sintetico.generar(tmp_path / "raw", n_hogares=12, dias=400, seed=21, estratos_ciclo=6,
+                          facturas_desde_ami=True)
+    inf = tarifa.inferir(etl.cargar_facturas(d / "facturas.csv"))
+    esperado = pd.Series({f"H{k + 1:02d}": min((k % 6) + 1, 5) for k in range(12)})   # 5 y 6 -> "5-6"
+    assert (inf["estrato_inferido"] == esperado.reindex(inf.index)).all()

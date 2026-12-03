@@ -51,6 +51,8 @@ Probado automáticamente (`tests/test_generalizacion.py`) con otro período, 3 h
 
 ## Arquitectura
 
+Consulta la [documentación ampliada de arquitectura](./docs/arquitectura.md) para conocer el flujo, las razones de diseño y las decisiones tomadas durante el desarrollo.
+
 ```mermaid
 flowchart LR
     A[5 CSV del reto<br/>solo local] --> B[ETL + contrato de datos<br/>validación y auditoría]
@@ -123,8 +125,9 @@ Pruebas y calidad: `pip install -r requirements-dev.txt && pytest && ruff check 
 
 | Entregable | Dónde |
 |---|---|
-| Tabla con ICE, subíndices y segmento por hogar | `outputs/tabla_ice.csv` · pestaña *Resumen ICE* |
-| Ficha por cliente (oportunidades y portafolio en kWh y pesos) | `outputs/fichas/ficha_HXX.html` · pestaña *Radiografía por hogar* |
+| Tabla ICE con diagnóstico eléctrico, perfil solar y paquete compatible por hogar | `outputs/tabla_ice.csv` · pestaña *Resumen ICE* |
+| Ficha por cliente con señales AMI/factura, excedentes y ahorros netos | `outputs/fichas/ficha_HXX.html` · pestaña *Radiografía por hogar* |
+| Diagnóstico técnico y liquidación de excedentes por hogar | `outputs/diagnostico_electrico.csv`, `outputs/perfil_autogeneracion.csv` |
 | Aporte ante El Niño (MW, GWh, clientes en riesgo) | `outputs/aporte_muestra.csv`, `aporte_escalado.csv` · pestaña *Simulador* |
 | Script reproducible (ETL, features, modelo, scoring) | `src/radiografia/` · `python -m radiografia.pipeline` · `notebooks/` |
 | Dashboard o reporte | `app/dashboard.py` + `outputs/fichas/index.html` |
@@ -135,9 +138,10 @@ Pruebas y calidad: `pip install -r requirements-dev.txt && pytest && ruff check 
 ```text
 src/radiografia/
   config.py      parámetros y capa regulatoria (todo supuesto, con su fuente)
-  etl.py         carga validada, deduplicación, auditoría
+  etl.py         carga validada, deduplicación, corte temporal y auditoría
   perfiles.py    indicadores de hábito y segmentación (K-Means + silueta)
   nilm.py        rayos X: firma 240 V, impedancia, reactiva, usos finales
+  diagnosticos.py diagnóstico de calidad eléctrica y perfil de autogeneración
   mora.py        panel sin fuga, validación por hogar y temporal
   creg.py        gemelo de la Resolución CREG 101 120 de 2026
   ice.py         ICE, entropía, PCA y sensibilidad Monte Carlo
@@ -164,6 +168,12 @@ Los datos nunca salen del equipo: `.gitignore`, un *pre-commit* y la CI bloquean
 - Con 22 hogares, la segmentación muestra un continuo de hábitos (silueta ≈ 0,18), no grupos muy separados. Se reporta como arquetipos.
 - El NILM entrega **señales, no certezas**. No hay etiquetas por aparato, así que se valida la coherencia (los usos suman el 100 % del consumo medido) y el estimador de impedancia se comprueba contra valores conocidos en datos sintéticos.
 - La extrapolación a EPM es lineal y depende de supuestos editables (`docs/supuestos.md`).
+
+## Documentación
+
+- [Manual de uso](docs/manual_usuario.md): instalación, carga de datos, consulta del dashboard y solución de problemas.
+- [Arquitectura y decisiones de diseño](docs/arquitectura.md).
+- [Cómo se obtienen e interpretan las salidas](docs/interpretacion_resultados.md): ETL, ICE, perfiles, diagnóstico eléctrico, autogeneración, mora, portafolio y escenarios de El Niño.
 
 ## Uso de inteligencia artificial y componentes de terceros
 

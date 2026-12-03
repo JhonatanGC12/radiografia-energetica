@@ -57,11 +57,11 @@ def _png(fig) -> str:
 
 
 def _cop(x: float) -> str:
-    return "$" + f"{x:,.0f}".replace(",", ".")
+    return "—" if pd.isna(x) else "$" + f"{x:,.0f}".replace(",", ".")
 
 
 def _num(x: float, nd: int = 1) -> str:
-    return f"{x:,.{nd}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return "—" if pd.isna(x) else f"{x:,.{nd}f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 def grafico_curva(curva: pd.Series, base_kw: float) -> str:
@@ -170,6 +170,11 @@ def ficha_hogar(h: str, r: dict[str, pd.DataFrame]) -> str:
     )
     alerta = (f'<p class="card"><b>⚠ Alerta de calidad de datos:</b> {e(t.alerta_calidad_datos)}</p>'
               if isinstance(t.alerta_calidad_datos, str) and t.alerta_calidad_datos else "")
+    alerta_tecnica = (
+        f'<p class="card"><b>⚠ Inspección preventiva:</b> {e(t.diagnostico_calidad_electrica)}</p>'
+        if bool(t.alerta_tecnica_preventiva) else
+        f'<p class="card"><b>Calidad eléctrica:</b> {e(t.diagnostico_calidad_electrica)}</p>'
+    )
 
     prods = "".join(
         f'<div class="prod"><b>{int(p.prioridad)}. {e(p.producto)}</b><br>'
@@ -181,16 +186,39 @@ def ficha_hogar(h: str, r: dict[str, pd.DataFrame]) -> str:
     z_b = "-" if pd.isna(t.z_fase_b_ohm) else _num(t.z_fase_b_ohm, 2) + " Ω"
     rayos = (
         "<table>"
+        f"<tr><th>Fases activas</th><td>{e(str(t.fases_activas))} · {e(str(t.tipo_acometida))}</td></tr>"
         f"<tr><th>Acometida</th><td>{_num(t.tension_nominal_v, 0)} V · "
         f"{'dos fases' if t.dos_fases else 'una fase'}</td></tr>"
         f"<tr><th>Cargas de 240 V (ducha/calentador)</th><td>{'Sí' if t.firma_240v else 'No detectadas'}"
         f"{'' if pd.isna(t.corr_fases_ab) else ' (correlación A-B ' + _num(t.corr_fases_ab, 2) + ')'}</td></tr>"
         f"<tr><th>Impedancia red interna</th><td>Fase A {_num(t.z_fase_a_ohm, 2)} Ω · Fase B {z_b}</td></tr>"
         f"<tr><th>Factor de potencia inductivo</th><td>{_num(t.fp_inductivo, 3)}</td></tr>"
+        f"<tr><th>Factor de potencia total / motores</th><td>{_num(t.factor_potencia_total, 3)} / "
+        f"{_num(t.factor_potencia_motores, 3)} · {int(t.horas_motor)} horas-motor</td></tr>"
         f"<tr><th>Reactiva cobrada</th><td>{_cop(t.reactiva_mes_cop)}/mes "
         f"({_num(100 * t.reactiva_pct_factura, 1)} % de la factura)</td></tr>"
-        f"<tr><th>Horas con tensión fuera de ±10 %</th><td>{_num(100 * t.horas_tension_fuera_pct, 1)} %</td></tr>"
+        f"<tr><th>Horas reactive_ex / reactive_in_ex</th><td>{_num(t.reactive_ex_horas_pct, 1)} % / "
+        f"{_num(t.reactive_in_ex_horas_pct, 1)} %</td></tr>"
+        f"<tr><th>Horas con tensión fuera de ±10 %</th><td>{_num(t.horas_tension_fuera_pct, 1)} %</td></tr>"
+        f"<tr><th>Asimetría media de corriente</th><td>{_num(t.corriente_asimetria_promedio_pct, 1)} % · "
+        f"{_num(t.horas_corriente_desbalance_pct, 1)} % de horas comparables con desbalance</td></tr>"
+        f"<tr><th>COP pagados por reactiva en exceso</th><td>{_cop(t.cop_reactiva_exceso_historico)}</td></tr>"
         "</table><p class='nota'>Señales inferidas del medidor general (no certezas por aparato).</p>"
+    )
+    perfil_solar = (
+        f"<p><b>Perfil:</b> {e(str(t.perfil_autogeneracion))}</p>"
+        f"<p>Consumo diurno (08:00–16:00): <b>{_num(t.consumo_diurno_kwh_mes)} kWh/mes</b> · "
+        f"consumo punta nocturna: <b>{_num(t.consumo_punta_nocturna_kwh_mes)} kWh/mes</b> · "
+        f"inyección solar: <b>{_num(t.inyeccion_solar_kwh_mes)} kWh/mes</b>.</p>"
+        "<table><tr><th>Liquidación última factura</th><th>Cantidad</th><th>Tarifa unitaria</th></tr>"
+        f"<tr><td>Excedentes autogeneración Exc1</td><td>{_num(t.kwh_exc1_ultima_factura)} kWh</td>"
+        f"<td>{_num(t.tarifa_unitaria_exc1, 2)}</td></tr>"
+        f"<tr><td>Excedentes autogeneración Exc2</td><td>{_num(t.kwh_exc2_ultima_factura)} kWh</td>"
+        f"<td>{_num(t.tarifa_unitaria_exc2, 2)}</td></tr>"
+        f"<tr><td>Comercialización excedentes</td>"
+        f"<td>{_num(t.cantidad_comercializacion_excedentes)} kWh</td>"
+        f"<td>{_num(t.tarifa_comercializacion_excedentes, 2)} · {_cop(t.cop_comercializacion_excedentes)}</td></tr>"
+        "</table>"
     )
     creg_txt = (
         f"<p>Meta individual: <b>{_num(t.meta_kwh_dia)} kWh/día</b> · "
@@ -203,7 +231,7 @@ def ficha_hogar(h: str, r: dict[str, pd.DataFrame]) -> str:
         f"(incluye mover {_num(1000 * plan.kw_habito_punta, 0)} W de ducha/plancha fuera de 6-10 p. m.).</p>"
     )
     cuerpo = (
-        kpis + alerta + '<div class="grid">'
+        kpis + alerta + alerta_tecnica + '<div class="grid">'
         f'<div class="card"><h2>¿Cómo y cuándo consume?</h2><img alt="Curva horaria promedio" '
         f'src="{grafico_curva(curva, t.base_kwh_h)}"></div>'
         f'<div class="card"><h2>¿En qué la usa? (NILM)</h2><img alt="Usos finales estimados" '
@@ -211,7 +239,9 @@ def ficha_hogar(h: str, r: dict[str, pd.DataFrame]) -> str:
         f'<div class="card"><h2>Índice de Comportamiento Energético</h2><img alt="Subíndices del ICE" '
         f'src="{grafico_barras(sub, "puntaje (0-100)", xmax=115)}"></div>'
         f'<div class="card"><h2>Rayos X eléctricos</h2>{rayos}</div>'
-        f'<div class="card"><h2>Portafolio sugerido</h2>{prods}</div>'
+        f'<div class="card"><h2>Perfil de autogeneración y excedentes</h2>{perfil_solar}</div>'
+        f'<div class="card"><h2>Paquete sin redundancia · {e(str(t.paquete_recomendado_sin_redundancia) or "Sin oferta")}</h2>'
+        f'{prods}<p class="nota">Ahorros mostrados netos de solapamientos del paquete.</p></div>'
         f'<div class="card"><h2>El Niño · CREG 101 120</h2><img alt="Consumo frente a la meta" '
         f'src="{grafico_meta_creg(float(t.ratio_meta))}">{creg_txt}</div>'
         '</div><p class="nota"><a href="index.html">← Volver al resumen</a></p>'
@@ -274,8 +304,12 @@ def _id_seguro(h: object) -> str:
 def generar(r: dict[str, pd.DataFrame], out_dir: Path) -> Path:
     destino = Path(out_dir) / "fichas"
     destino.mkdir(parents=True, exist_ok=True)
-    for h in r["maestra"].index:
-        h = _id_seguro(h)
+    hogares = [_id_seguro(h) for h in r["maestra"].index]
+    esperadas = {f"ficha_{h}.html" for h in hogares}
+    for h in hogares:
         (destino / f"ficha_{h}.html").write_text(ficha_hogar(h, r), encoding="utf-8")
     (destino / "index.html").write_text(indice(r), encoding="utf-8")
+    for ruta in destino.glob("ficha_*.html"):
+        if re.fullmatch(r"ficha_[A-Za-z0-9_-]{1,32}\.html", ruta.name) and ruta.name not in esperadas:
+            ruta.unlink()
     return destino

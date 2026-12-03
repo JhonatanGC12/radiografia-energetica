@@ -39,3 +39,6 @@ venv/
 Thumbs.db
 .vscode/
 .idea/
+
+# Datos de prueba generados (ficticios, se regeneran con scripts/generar_datos_prueba.py)
+datos_prueba*/

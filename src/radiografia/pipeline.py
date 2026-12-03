@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import config, creg, etl, fichas, ice, mora, nilm, nino, perfiles, portafolio, tarifa
+from . import config, creg, diagnosticos, etl, fichas, ice, mora, nilm, nino, perfiles, portafolio, tarifa
 
 log = logging.getLogger("radiografia")
 
@@ -66,7 +66,10 @@ def ejecutar(data_dir: Path, out_dir: Path, tamano_lote: int = 5000,
     consumos, facturas, corte = datos["consumos"], datos["facturas"], datos["fecha_corte"]
     log.info("ETL: %d lecturas, %d facturas", len(consumos), len(facturas))
 
+    diagnostico = diagnosticos.calidad_electrica(consumos, facturas)
+    perfil_solar = diagnosticos.perfil_autogeneracion(consumos, facturas)
     senales = senales_por_hogar(consumos, tamano_lote)
+    senales = senales.drop(columns=["horas_tension_fuera_pct"], errors="ignore")
     segmento, siluetas = perfiles.segmentar(consumos, senales, seed=cfg.seed)
 
     tarifas = tarifa.completar(tarifa.inferir(facturas), senales.index)
@@ -87,7 +90,8 @@ def ejecutar(data_dir: Path, out_dir: Path, tamano_lote: int = 5000,
     reactiva_pct = (scores["reactiva_mes_cop"] / scores["factura_media_cop"]).rename("reactiva_pct_factura")
     t = (senales.join(segmento).join(scores).join(reactiva_pct).join(tarifas)
          .join(sim[["meta_kwh_dia", "kwh_dia_programa", "ratio_meta", "estado_creg",
-                    "recargo_cop_mes", "kwh_gravados_mes"]]))
+                    "recargo_cop_mes", "kwh_gravados_mes"]])
+         .join(diagnostico).join(perfil_solar))
     t = t.join(datos["auditoria"][["ratio_ami_factura", "ciclos_desviados_pct"]])
     t["alerta_calidad_datos"] = alertas_calidad(t)
 
@@ -102,6 +106,7 @@ def ejecutar(data_dir: Path, out_dir: Path, tamano_lote: int = 5000,
     t["estabilidad_banda_pct"] = validacion_ice["estabilidad_banda_pct"]
 
     top_largo, top_ancho = portafolio.recomendar(t)
+    t = t.join(top_ancho)
     plan = nino.plan_por_hogar(t, top_largo, sim_nino)
     aporte = nino.aporte(plan, t["kwh_mes"])
 
@@ -119,8 +124,11 @@ def ejecutar(data_dir: Path, out_dir: Path, tamano_lote: int = 5000,
         "siluetas_clustering": siluetas,
         "auditoria": datos["auditoria"],
         "curvas_24h": perfiles.curva_24h(consumos),
+        "diagnostico_electrico": diagnostico,
+        "perfil_autogeneracion": perfil_solar,
     }
     meta = {
+        "version_esquema_salidas": config.VERSION_ESQUEMA_SALIDAS,
         "segundos": round(time.perf_counter() - t0, 2),
         "hogares": int(len(t)),
         "lecturas": int(len(consumos)),
@@ -155,11 +163,38 @@ def _tabla_entregable(t: pd.DataFrame, top: pd.DataFrame, plan: pd.DataFrame) ->
         "estado_creg": "estado_creg_101120",
         "ratio_meta": "consumo_vs_meta_creg",
         "alerta_calidad_datos": "alerta_calidad_datos",
+        "diagnostico_calidad_electrica": "diagnostico_calidad_electrica",
+        "alerta_tecnica_preventiva": "alerta_tecnica_preventiva",
+        "fases_activas": "fases_activas",
+        "tipo_acometida": "tipo_acometida",
+        "reactive_ex_horas_pct": "reactive_ex_horas_pct",
+        "reactive_in_ex_horas_pct": "reactive_in_ex_horas_pct",
+        "factor_potencia_promedio": "factor_potencia_promedio",
+        "factor_potencia_total": "factor_potencia_total",
+        "factor_potencia_motores": "factor_potencia_motores",
+        "horas_motor": "horas_motor",
+        "horas_tension_fuera_pct": "horas_tension_fuera_pct",
+        "corriente_asimetria_promedio_pct": "corriente_asimetria_promedio_pct",
+        "horas_corriente_desbalance_pct": "horas_corriente_desbalance_pct",
+        "cop_reactiva_exceso_historico": "cop_reactiva_exceso_historico",
+        "perfil_autogeneracion": "perfil_autogeneracion",
+        "consumo_diurno_kwh_mes": "consumo_diurno_kwh_mes",
+        "consumo_punta_nocturna_kwh_mes": "consumo_punta_nocturna_kwh_mes",
+        "inyeccion_solar_kwh_mes": "inyeccion_solar_kwh_mes",
+        "kwh_exc1_ultima_factura": "kwh_exc1_ultima_factura",
+        "kwh_exc2_ultima_factura": "kwh_exc2_ultima_factura",
+        "tarifa_unitaria_exc1": "tarifa_unitaria_exc1",
+        "tarifa_unitaria_exc2": "tarifa_unitaria_exc2",
+        "cantidad_comercializacion_excedentes": "cantidad_comercializacion_excedentes",
+        "tarifa_comercializacion_excedentes": "tarifa_comercializacion_excedentes",
+        "cop_comercializacion_excedentes": "cop_comercializacion_excedentes",
     }
     out = t[list(cols)].rename(columns=cols)
     out["carga_permanente_pct"] *= 100
     out = out.join(top[["producto_1", "producto_2", "producto_3",
-                        "kwh_ahorro_mes", "cop_ahorro_cliente_mes"]])
+                        "senal_1", "senal_2", "senal_3",
+                        "paquete_recomendado_sin_redundancia", "kwh_ahorro_mes",
+                        "cop_ahorro_cliente_mes", "cop_valor_epm_mes"]])
     out = out.join(plan[["kw_evitados_punta", "riesgo_alza_tarifaria"]])
     num = out.select_dtypes("number").columns
     out[num] = out[num].round(3)

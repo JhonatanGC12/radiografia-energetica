@@ -175,4 +175,39 @@ def css_streamlit(m: Marca) -> str:
     div.stButton > button[kind="primary"]:hover, div.stDownloadButton > button:hover {{filter:brightness(1.1)}}
     div.stButton > button {{border-radius:999px}}
     [data-testid="stAlert"] {{border-radius:14px}}
+    h3 {{border-left:6px solid {m.primario};padding-left:.9rem !important;margin-top:.6rem}}
+    [data-testid="stSidebar"] h3 {{font-size:1.15rem}}
+    /* Fondo sobrio: degradado muy suave + trama de puntos casi imperceptible */
+    .stApp {{background:
+      radial-gradient(circle at 100% 0%, #EEF5DF 0, transparent 38%),
+      radial-gradient(circle at 0% 100%, #E9F3EC 0, transparent 35%),
+      radial-gradient(rgba(0,121,52,.045) 1px, transparent 1px) 0 0/22px 22px, #FFFFFF}}
+    [data-testid="stHeader"] {{background:transparent}}
+    /* Transición al cambiar de pestaña y entrada escalonada de tarjetas */
+    @keyframes rx-entra {{from{{opacity:0;transform:translateY(14px)}}to{{opacity:1;transform:none}}}}
+    .stTabs [data-baseweb="tab-panel"] {{animation:rx-entra .45s ease-out both}}
+    [data-testid="stMetric"] {{animation:rx-entra .5s ease-out both}}
+    [data-testid="column"]:nth-child(2) [data-testid="stMetric"] {{animation-delay:.06s}}
+    [data-testid="column"]:nth-child(3) [data-testid="stMetric"] {{animation-delay:.12s}}
+    [data-testid="column"]:nth-child(4) [data-testid="stMetric"] {{animation-delay:.18s}}
+    [data-testid="column"]:nth-child(5) [data-testid="stMetric"] {{animation-delay:.24s}}
+    .stTabs [data-baseweb="tab"] {{transition:background .25s ease, color .25s ease}}
+    .stTabs [data-baseweb="tab"]:hover {{background:#E6EFD2}}
+    [data-testid="stVegaLiteChart"], [data-testid="stArrowVegaLiteChart"] {{animation:rx-entra .6s ease-out both}}
+    /* Aire entre elementos (texto que quedaba pegado) */
+    [data-testid="stMarkdownContainer"] p {{line-height:1.65}}
+    [data-testid="stVerticalBlock"] {{gap:1.1rem}}
+    [data-testid="stCaptionContainer"] {{margin-bottom:.4rem}}
+    @media (prefers-reduced-motion: reduce) {{
+      .stTabs [data-baseweb="tab-panel"], [data-testid="stMetric"], [data-testid="stVegaLiteChart"],
+      [data-testid="stArrowVegaLiteChart"] {{animation:none !important}}
+    }}
+    [data-testid="stMarkdownContainer"] strong {{color:{m.oscuro}}}
+    [data-testid="stDataFrame"] {{border:1px solid #e3e8d6;border-radius:12px;overflow:hidden}}
+    [data-testid="stExpander"] details {{border:2px solid {m.primario};border-radius:14px}}
+    [data-testid="stExpander"] summary {{font-weight:700;color:{m.oscuro}}}
+    .stTabs [data-baseweb="tab-list"] {{gap:6px}}
+    .stTabs [data-baseweb="tab"] {{background:#F4F8EC;padding:6px 16px}}
+    .stTabs [aria-selected="true"] {{background:#E6EFD2}}
+    [data-testid="stSidebar"] h4 {{color:{m.oscuro}}}
     """)

@@ -5,6 +5,11 @@ import re
 from radiografia import marca, tema
 
 
+def test_nombre_de_marca_es_grupo_epm():
+    assert marca.Marca().nombre == "Grupo EPM"
+    assert marca.cargar().nombre == "Grupo EPM"
+
+
 def test_hero_es_original_y_offline():
     h = tema.hero(marca.Marca(), "Título <b>", "Sub", "CTA")
     assert "<svg" in h and "aria-label" in h

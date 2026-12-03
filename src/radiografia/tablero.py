@@ -17,8 +17,49 @@ TABLAS = {
     "tabla_ice": True, "maestra": True, "portafolio": False, "plan_nino": True,
     "aporte_muestra": False, "aporte_escalado": False, "validacion_mora": False,
     "coeficientes_mora": False, "validacion_pesos_ice": False, "siluetas_clustering": False,
-    "curvas_24h": True, "auditoria": True,
+    "curvas_24h": True, "auditoria": True, "diagnostico_electrico": True,
+    "perfil_autogeneracion": True,
 }
+VERSION_ESQUEMA_SALIDAS = config.VERSION_ESQUEMA_SALIDAS
+COLUMNAS_REQUERIDAS = {
+    "maestra": {
+        "fases_activas", "tipo_acometida", "factor_potencia_total", "factor_potencia_motores",
+        "horas_motor", "diagnostico_calidad_electrica", "alerta_tecnica_preventiva",
+        "perfil_autogeneracion", "consumo_diurno_kwh_mes", "consumo_punta_nocturna_kwh_mes",
+        "inyeccion_solar_kwh_mes", "cantidad_comercializacion_excedentes",
+        "tarifa_comercializacion_excedentes", "paquete_recomendado_sin_redundancia",
+        "senal_1", "senal_2", "senal_3", "cop_valor_epm_mes",
+    },
+    "tabla_ice": {
+        "diagnostico_calidad_electrica", "fases_activas", "tipo_acometida",
+        "perfil_autogeneracion", "paquete_recomendado_sin_redundancia",
+        "senal_1", "senal_2", "senal_3", "cop_valor_epm_mes",
+    },
+}
+
+
+def _salidas_actuales(out_dir: Path) -> bool:
+    out_dir = Path(out_dir)
+    if not all((out_dir / f"{n}.csv").is_file() for n in TABLAS):
+        return False
+    ruta_meta = out_dir / "metadatos.json"
+    if not ruta_meta.is_file():
+        return False
+    try:
+        meta = json.loads(ruta_meta.read_text(encoding="utf-8"))
+        if meta.get("version_esquema_salidas") != VERSION_ESQUEMA_SALIDAS:
+            return False
+        columnas_por_tabla = {
+            nombre: set(pd.read_csv(out_dir / f"{nombre}.csv", nrows=0).columns)
+            for nombre in ("maestra", "tabla_ice", "diagnostico_electrico", "perfil_autogeneracion")
+        }
+        for nombre, esperadas in COLUMNAS_REQUERIDAS.items():
+            columnas = set().union(*columnas_por_tabla.values())
+            if not esperadas <= columnas:
+                return False
+    except (OSError, ValueError, json.JSONDecodeError, pd.errors.ParserError):
+        return False
+    return True
 
 
 def cargar_salidas(out_dir: Path) -> dict:
@@ -28,12 +69,41 @@ def cargar_salidas(out_dir: Path) -> dict:
         raise FileNotFoundError(
             f"Faltan salidas en {out_dir}: {faltan}. Ejecute primero: "
             "python -m radiografia.pipeline --data-dir data/raw --out outputs")
+    if not _salidas_actuales(out_dir):
+        raise ValueError(
+            "Las salidas existentes están desactualizadas o incompletas. "
+            "Pulse «Ejecutar análisis» para regenerarlas con la versión actual.")
     r: dict = {}
     for nombre, con_indice in TABLAS.items():
         r[nombre] = pd.read_csv(out_dir / f"{nombre}.csv", index_col=0 if con_indice else None)
+    fuentes_comunes = (
+        r["diagnostico_electrico"], r["perfil_autogeneracion"], r["tabla_ice"], r["maestra"],
+    )
+    for destino_nombre in ("maestra", "tabla_ice"):
+        destino = r[destino_nombre]
+        columnas_nuevas: dict[str, pd.Series] = {}
+        for fuente in fuentes_comunes:
+            for columna in fuente.columns:
+                if columna not in destino.columns and columna not in columnas_nuevas:
+                    columnas_nuevas[columna] = fuente[columna].reindex(destino.index)
+        if columnas_nuevas:
+            destino = pd.concat([destino, pd.DataFrame(columnas_nuevas, index=destino.index)], axis=1)
+        r[destino_nombre] = destino
     r["curvas_24h"].columns = r["curvas_24h"].columns.astype(int)
     r["metadatos"] = json.loads((out_dir / "metadatos.json").read_text(encoding="utf-8"))
     return r
+
+
+def fila_hogar(r: dict, hogar: str) -> pd.Series:
+    """Combina los campos por hogar aunque maestra.csv provenga de una salida parcial antigua."""
+    fuentes = ("maestra", "tabla_ice", "diagnostico_electrico", "perfil_autogeneracion")
+    disponible = [r[nombre].loc[hogar] for nombre in fuentes if nombre in r and hogar in r[nombre].index]
+    if not disponible:
+        raise KeyError(f"No hay resultados para el hogar {hogar!r}")
+    fila = disponible[0]
+    for adicional in disponible[1:]:
+        fila = fila.combine_first(adicional)
+    return fila
 
 
 def curva_larga(r: dict, hogar: str) -> pd.DataFrame:
@@ -43,9 +113,30 @@ def curva_larga(r: dict, hogar: str) -> pd.DataFrame:
                          "franja": ["Punta" if h in config.HORAS_PUNTA else "Fuera de punta" for h in c.index]})
 
 
+USOS_CORTOS = {
+    "uso_permanente_kwh_mes": "Permanente (nevera, espera)",
+    "uso_resistivo_kwh_mes": "Ducha, plancha, estufa",
+    "uso_motores_kwh_mes": "Motores (lavadora, bomba)",
+    "uso_iluminacion_tv_kwh_mes": "Iluminación y TV",
+    "uso_otros_kwh_mes": "Otros",
+}
+
+
+def ficha_html(out_dir: Path, hogar: str) -> str | None:
+    """HTML de la ficha de un hogar para verla dentro de la app (iframe aislado)."""
+    if not str(hogar).replace("_", "").replace("-", "").isalnum():
+        return None
+    ruta = Path(out_dir) / "fichas" / f"ficha_{hogar}.html"
+    if not ruta.is_file():
+        return None
+    # Dentro de la app no hay índice al que volver: se quita ese enlace
+    return ruta.read_text(encoding="utf-8").replace(
+        '<p class="nota"><a href="index.html">← Volver al resumen</a></p>', "")
+
+
 def usos_hogar(r: dict, hogar: str) -> pd.DataFrame:
     fila = r["maestra"].loc[hogar]
-    return pd.DataFrame({"uso": list(nilm.NOMBRES_USOS.values()),
+    return pd.DataFrame({"uso": list(USOS_CORTOS.values()),
                          "kWh/mes": [float(fila[c]) for c in nilm.NOMBRES_USOS]}).sort_values(
         "kWh/mes", ascending=False)
 
@@ -60,12 +151,14 @@ def simular_nino(plan: pd.DataFrame, hogares: int, adopcion: float, factor_efect
     n = hogares * adopcion
     kw = plan["kw_evitados_punta"].mean() * factor_efectividad
     kwh = plan["kwh_ahorro_mes"].mean() * factor_efectividad
-    riesgo = (plan["riesgo_alza_tarifaria"] != "Bajo").mean()
+    alto = (plan["riesgo_alza_tarifaria"] == "Alto").mean()
+    medio = (plan["riesgo_alza_tarifaria"] == "Medio").mean()
     return {
         "hogares_adoptantes": n,
         "MW_evitados_punta": n * kw / 1000,
         "GWh_ahorrados_6m": n * kwh * config.MESES_NINO / 1e6,
-        "clientes_en_riesgo": hogares * riesgo,
+        "clientes_riesgo_alto": hogares * alto,
+        "clientes_en_vigilancia": hogares * medio,
     }
 
 
@@ -122,17 +215,23 @@ def ejecutar_analisis(data_dir: Path, out_dir: Path) -> dict:
 
 def salidas_listas(out_dir: Path) -> bool:
     out_dir = Path(out_dir)
-    return all((out_dir / f"{n}.csv").is_file() for n in TABLAS) and (out_dir / "metadatos.json").is_file()
+    return _salidas_actuales(out_dir)
 
 
 def zip_fichas(out_dir: Path) -> bytes:
-    """Empaqueta las fichas HTML en memoria para descargarlas desde la app."""
+    """Empaqueta solo las fichas vigentes para los hogares de la tabla ICE."""
     import io
     import zipfile
 
-    carpeta = Path(out_dir) / "fichas"
+    out_dir = Path(out_dir)
+    carpeta = out_dir / "fichas"
+    tabla = pd.read_csv(out_dir / "tabla_ice.csv", index_col=0)
+    ids = {str(h) for h in tabla.index}
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        nombres = {f"ficha_{hogar}.html" for hogar in ids}
         for f in sorted(carpeta.glob("*.html")):
+            if f.name != "index.html" and f.name not in nombres:
+                continue
             z.write(f, arcname=f"fichas/{f.name}")
     return buf.getvalue()

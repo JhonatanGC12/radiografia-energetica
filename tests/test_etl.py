@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import shutil
+
 import pandas as pd
 import pytest
 
@@ -59,3 +61,24 @@ def test_consumos_sin_duplicados_ni_negativos(datos_sinteticos):
     c = etl.cargar_consumos(datos_sinteticos / "consumos.csv")
     assert not c.duplicated(["id_service", "date"]).any()
     assert (c[["cons", "ia", "ib"]] >= 0).all().all()
+
+
+def test_cargar_todo_excluye_ami_y_facturas_posteriores_al_corte(datos_sinteticos, tmp_path):
+    raw = tmp_path / "raw"
+    shutil.copytree(datos_sinteticos, raw)
+    consumos_path = raw / "consumos.csv"
+    facturas_path = raw / "facturas.csv"
+    consumos = pd.read_csv(consumos_path)
+    lecturas_futuras = consumos.iloc[[0]].copy()
+    lecturas_futuras["date"] = "2099-01-01 00:00:00"
+    pd.concat([consumos, lecturas_futuras]).to_csv(consumos_path, index=False)
+    facturas = pd.read_csv(facturas_path)
+    facturas_futuras = facturas.iloc[[0]].copy()
+    facturas_futuras["date"] = "2099-01-01"
+    pd.concat([facturas, facturas_futuras]).to_csv(facturas_path, index=False)
+
+    resultado = etl.cargar_todo(raw)
+    limite = resultado["fecha_corte"].normalize()
+
+    assert resultado["consumos"]["date"].dt.normalize().max() <= limite
+    assert resultado["facturas"]["date"].dt.normalize().max() <= limite
