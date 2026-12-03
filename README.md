@@ -175,6 +175,18 @@ Los datos nunca salen del equipo: `.gitignore`, un *pre-commit* y la CI bloquean
 - [Arquitectura y decisiones de diseño](docs/arquitectura.md).
 - [Cómo se obtienen e interpretan las salidas](docs/interpretacion_resultados.md): ETL, ICE, perfiles, diagnóstico eléctrico, autogeneración, mora, portafolio y escenarios de El Niño.
 
+## Equipo
+
+| Integrante | GitHub |
+|---|---|
+| Jhonatan Galindo | [@JhonatanGC12](https://github.com/JhonatanGC12) |
+| Emanuel Gomez | [@TheEmmanay](https://github.com/TheEmmanay) |
+
+El proyecto se desarrolló en conjunto, trabajando juntos desde un mismo equipo
+y una sola configuración de Git; por eso el historial de commits aparece a nombre
+de un solo integrante. Ambos participamos en el diseño, el desarrollo, las
+pruebas y la documentación.
+
 ## Uso de inteligencia artificial y componentes de terceros
 
 En cumplimiento de la sección 13 de los términos: **el equipo usó un asistente de IA (Claude, de Anthropic)** para la ideación, la programación, las pruebas y la documentación. Los commits en que participó lo indican con `Co-Authored-By`. El equipo revisó, ejecutó y puede defender cada componente.
